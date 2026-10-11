@@ -12,7 +12,7 @@
 #include "gl_world.h"
 #include "gl_cvars.h"
 #include "gl_debug.h"
-#include "postfx_controller.h"
+#include "render_api/renderer_callbacks.h"
 
 static CBasePostEffects	post;
 void V_RenderPostEffect(word hProgram);
@@ -683,7 +683,7 @@ void RenderPostprocessing()
 
 	GL_DEBUG_SCOPE();
 	if (CVAR_TO_BOOL(r_postfx_enable)) {
-		post.fxParameters = g_PostFxController.GetState();
+		Renderer_GetClientAPI().GetPostFxState( &post.fxParameters );
 	}
 	else
 	{

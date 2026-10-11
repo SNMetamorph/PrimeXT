@@ -2,7 +2,7 @@
 #include "mathlib.h"
 #include "gl_local.h"
 #include "gl_shader.h"
-#include "postfx_parameters.h"
+#include "render_api/postfx_parameters.h"
 
 #define DEAD_GRAYSCALE_TIME		5.0f
 #define TARGET_SIZE				256

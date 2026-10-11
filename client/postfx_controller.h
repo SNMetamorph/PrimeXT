@@ -14,7 +14,7 @@ GNU General Public License for more details.
 */
 
 #pragma once
-#include "postfx_parameters.h"
+#include "render_api/postfx_parameters.h"
 
 class CPostFxController
 {

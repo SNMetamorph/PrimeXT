@@ -17,10 +17,18 @@ GNU General Public License for more details.
 #define RENDERER_PUBLIC_H
 #include "cl_entity.h"
 
+struct ImDrawData;
+
 // get frame count of the specified model
 int R_GetModelFrameCount( int modelIndex );
 
 // get bounding box of the studio model attached to the entity
 int R_StudioGetBounds( cl_entity_t *e, Vector bounds[2] );
+
+// ImGui OpenGL backend (used by the client UI manager)
+bool R_ImGuiBackendInit( const char *glslVersion );
+void R_ImGuiBackendShutdown( void );
+void R_ImGuiBackendNewFrame( void );
+void R_ImGuiBackendRenderDrawData( struct ImDrawData *drawData );
 
 #endif//RENDERER_PUBLIC_H
