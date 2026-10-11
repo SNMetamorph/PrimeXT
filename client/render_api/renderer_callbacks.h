@@ -33,6 +33,9 @@ typedef struct renderer_client_api_s
 	bool	(*IsDead)( void );
 	void	(*CalcFirstPersonRefdef)( struct ref_params_s *pparams );
 	void	(*StudioEvent)( const struct mstudioevent_s *event, const struct cl_entity_s *entity );
+	void	(*DrawNormalTriangles)( void );
+	void	(*DrawTransparentTriangles)( void );
+	void	(*NewMap)( void );
 	void	(*GetPostFxState)( CPostFxParameters *state );
 	IDebugVisualizer *(*GetDebugVisualizer)( void );
 	void	(*SetRendererAPI)( const struct client_renderer_api_s *api );

@@ -22,7 +22,6 @@
 #include "gl_occlusion.h"
 #include "gl_cvars.h"
 #include "brush_material.h"
-#include "render_api/renderer_public.h"
 
 #define MAX_CLIPVERTS		64	// don't change this
 #define MAX_GROUPENTRIES		512

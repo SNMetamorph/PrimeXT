@@ -107,7 +107,7 @@ void CImGuiPostFxMenu::BeginColorPicker()
 void CImGuiPostFxMenu::LoadParameters()
 {
     CPostFxParameters state = g_PostFxController.GetState();
-    m_ParametersCache.enabled = R_GetPostFxEnabled();
+    m_ParametersCache.enabled = RendererAPI().GetPostFxEnabled();
     m_ParametersCache.brightness = state.GetBrightness();
     m_ParametersCache.saturation = state.GetSaturation();
     m_ParametersCache.contrast = state.GetContrast();
@@ -122,7 +122,7 @@ void CImGuiPostFxMenu::LoadParameters()
 void CImGuiPostFxMenu::StoreParameters()
 {
     CPostFxParameters state;
-    R_SetPostFxEnabled( m_ParametersCache.enabled );
+    RendererAPI().SetPostFxEnabled( m_ParametersCache.enabled );
     state.SetBrightness(m_ParametersCache.brightness);
     state.SetSaturation(m_ParametersCache.saturation);
     state.SetContrast(m_ParametersCache.contrast);

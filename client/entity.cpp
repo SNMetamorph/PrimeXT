@@ -58,12 +58,12 @@ int DLLEXPORT HUD_AddEntity(int type, struct cl_entity_s *ent, const char *model
 		ent->curstate.renderamt = 255;
 	}
 
-	if( R_UseCustomRenderer())
+	if( RendererAPI().UseCustomRenderer())
 	{
 		if( type == ET_BEAM )
 			return 1;	// let the engine draw beams
 
-		R_AddEntity( ent, type );
+		RendererAPI().AddEntity( ent, type );
 
 		return 0;
 	}
@@ -283,10 +283,10 @@ void DLLEXPORT HUD_CreateEntities( void )
 
 void DlightFlash( const Vector &origin, int index )
 {
-	CDynLight *pl = CL_AllocDlight( index );
-	R_SetupLightParams( pl, origin, g_vecZero, 128.0f, 0.0f, LIGHT_OMNI, DLF_NOSHADOWS );
-	R_SetDlightColor( pl, Vector( 1.75f, 1.5f, 1.25f ));
-	R_SetDlightDie( pl, GET_CLIENT_TIME() + 0.06f );
+	CDynLight *pl = RendererAPI().AllocDlight( index );
+	RendererAPI().SetupLightParams( pl, origin, g_vecZero, 128.0f, 0.0f, LIGHT_OMNI, DLF_NOSHADOWS );
+	RendererAPI().SetDlightColor( pl, Vector( 1.75f, 1.5f, 1.25f ));
+	RendererAPI().SetDlightDie( pl, GET_CLIENT_TIME() + 0.06f );
 }
 
 /*
@@ -304,7 +304,7 @@ void HUD_MuzzleFlash( const cl_entity_t *e, const Vector &pos, const Vector &fwd
 	int		flags = 0;
 	float		scale;
 
-	if( R_IsNormalPass( ))
+	if( RendererAPI().IsNormalPass( ))
 	{
 		if( e == gEngfuncs.GetViewModel( ))
 			flags |= EF_NOREFLECT|EF_NODEPTHTEST;
@@ -324,7 +324,7 @@ void HUD_MuzzleFlash( const cl_entity_t *e, const Vector &pos, const Vector &fwd
 	modelIndex = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/m_flash1.mdl");
 	if( !modelIndex ) return;
 
-	frameCount = R_GetModelFrameCount( modelIndex );
+	frameCount = RendererAPI().GetModelFrameCount( modelIndex );
 
 	if( body > ( frameCount - 1 ))
 		body = frameCount - 1;
@@ -375,44 +375,44 @@ void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct
 	switch( event->event )
 	{
 	case 5001:
-		R_StudioAttachmentPosDir( entity, 0, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 0, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[0], entity->index ); 		
-		R_GunSmoke(entity->attachment[0], 2);
+		RendererAPI().GunSmoke(entity->attachment[0], 2);
 		break;
 	case 5007:		 		
-		R_GunSmoke(entity->attachment[0], 2);
+		RendererAPI().GunSmoke(entity->attachment[0], 2);
 		break;
 	case 5008:		 		
-		R_GunSmoke(entity->attachment[1], 2);
+		RendererAPI().GunSmoke(entity->attachment[1], 2);
 		break;
 	case 5009: // custom shell ejection
 		shell = gEngfuncs.pEventAPI->EV_FindModelIndex( event->options );
-		R_StudioAttachmentPosDir( entity, 2, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 2, &pos, &dir );
 		//EV_EjectBrass( pos, dir, 0, shell, TE_BOUNCE_SHELL );
 		break;
 	case 5010: // custom shell ejection, no velocity
 		shell = gEngfuncs.pEventAPI->EV_FindModelIndex( event->options );
-		R_StudioAttachmentPosDir( entity, 2, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 2, &pos, &dir );
 		//EV_EjectBrass( pos, (float *)&g_vecZero, 0, shell, TE_BOUNCE_SHELL );
 		break;
 	case 5011:
-		R_StudioAttachmentPosDir( entity, 1, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 1, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[1], entity->index );
-		R_GunSmoke(entity->attachment[1], 2);
+		RendererAPI().GunSmoke(entity->attachment[1], 2);
 		break;
 	case 5021:
-		R_StudioAttachmentPosDir( entity, 2, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 2, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[2], entity->index );
-		R_GunSmoke(entity->attachment[2], 2);
+		RendererAPI().GunSmoke(entity->attachment[2], 2);
 		break;
 	case 5031:
-		R_StudioAttachmentPosDir( entity, 3, &pos, &dir );
+		RendererAPI().StudioAttachmentPosDir( entity, 3, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[3], entity->index );
-		R_GunSmoke(entity->attachment[3], 2);
+		RendererAPI().GunSmoke(entity->attachment[3], 2);
 		break;
 	case 5002:
 		gEngfuncs.pEfxAPI->R_SparkEffect( (float *)&entity->attachment[0], atoi( event->options), -100, 100 );
@@ -487,23 +487,23 @@ void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct
 		}
 	case 5040:
 		// make aurora for origin
-		UTIL_CreateAurora((cl_entity_t *)entity, event->options, 0, 0.0f );
+		RendererAPI().CreateAurora((cl_entity_t *)entity, event->options, 0, 0.0f );
 		break;
 	case 5041:
 		// make aurora for attachment #1
-		UTIL_CreateAurora((cl_entity_t *)entity, event->options, 1, 0.0f );
+		RendererAPI().CreateAurora((cl_entity_t *)entity, event->options, 1, 0.0f );
 		break;
 	case 5042:
 		// make aurora for attachment #2
-		UTIL_CreateAurora((cl_entity_t *)entity, event->options, 2, 0.0f );
+		RendererAPI().CreateAurora((cl_entity_t *)entity, event->options, 2, 0.0f );
 		break;
 	case 5043:
 		// make aurora for attachment #3
-		UTIL_CreateAurora((cl_entity_t *)entity, event->options, 3, 0.0f );
+		RendererAPI().CreateAurora((cl_entity_t *)entity, event->options, 3, 0.0f );
 		break;
 	case 5044:
 		// make aurora for attachment #4
-		UTIL_CreateAurora((cl_entity_t *)entity, event->options, 4, 0.0f );
+		RendererAPI().CreateAurora((cl_entity_t *)entity, event->options, 4, 0.0f );
 		break;
 	default:
 		break;
@@ -876,7 +876,7 @@ void DLLEXPORT HUD_TempEntUpdate (
 			// Cull to PVS (not frustum cull, just PVS)
 			if ( !(pTemp->flags & FTENT_NOMODEL ) )
 			{
-				if( R_IsInitialized())
+				if( RendererAPI().IsInitialized())
 				{
 					Callback_AddVisibleEntity( &pTemp->entity );
 				}

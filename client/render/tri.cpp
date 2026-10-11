@@ -5,7 +5,6 @@
 // $NoKeywords: $
 //=============================================================================
 
-#include "tri.h"
 #include "gl_common.h"
 #include "wrect.h"
 #include "const.h"
@@ -173,31 +172,4 @@ void OrthoScope( void )
 	OrthoDraw( spr1, kRenderNormal, tr.ambientLight.x * 0.5f, tr.ambientLight.y * 0.5f, tr.ambientLight.z * 0.5f, 1.0f );
 
 	gEngfuncs.pTriAPI->RenderMode(kRenderNormal); //return to normal
-}
-
-/*
-=================
-HUD_DrawNormalTriangles
-
-Non-transparent triangles-- add them here
-=================
-*/
-void DLLEXPORT HUD_DrawNormalTriangles( void )
-{
-	// dummy code to prevent removing these functions by compiler optimizations
-	gEngfuncs.pTriAPI->Begin(TRI_POLYGON);
-	gEngfuncs.pTriAPI->End();
-}
-
-/*
-=================
-HUD_DrawTransparentTriangles
-
-Render any triangles with transparent rendermode needs here
-=================
-*/
-void DLLEXPORT HUD_DrawTransparentTriangles( void )
-{
-	gEngfuncs.pTriAPI->Begin(TRI_POLYGON);
-	gEngfuncs.pTriAPI->End();
 }

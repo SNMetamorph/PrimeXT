@@ -24,7 +24,6 @@ GNU General Public License for more details.
 #include "gl_debug.h"
 #include "matrix.h"
 #include <mathlib.h>
-#include "render_api/renderer_public.h"
 
 void WaterLandingEffect( cl_drip *drip );
 void ParseRainFile( void );

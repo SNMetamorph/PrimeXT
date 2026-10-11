@@ -35,9 +35,6 @@ GNU General Public License for more details.
 #define SKY_FOG_DENSITY_FACTOR		0.00005f	// experimentally determined value (chislo s potolka)
 #define WATER_FOG_DENSITY_FACTOR	0.000025f
 
-// defined in cdll_int.cpp
-extern void CL_NewMap();
-
 /*
 ==================
 CL_LoadMaterials
@@ -937,7 +934,7 @@ Called always when map is changed or restarted
 */
 void GL_MapChanged( void )
 {
-	CL_NewMap();
+	Renderer_GetClientAPI().NewMap();
 
 	if( !g_fRenderInitialized )
 		return;

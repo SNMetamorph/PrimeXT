@@ -58,6 +58,21 @@ static void RenderClient_StudioEvent( const struct mstudioevent_s *event, const 
 	HUD_StudioEvent( event, entity );
 }
 
+static void RenderClient_DrawNormalTriangles( void )
+{
+	HUD_DrawNormalTriangles();
+}
+
+static void RenderClient_DrawTransparentTriangles( void )
+{
+	HUD_DrawTransparentTriangles();
+}
+
+static void RenderClient_NewMap( void )
+{
+	CL_NewMap();
+}
+
 static void RenderClient_GetPostFxState( CPostFxParameters *state )
 {
 	*state = g_PostFxController.GetState();
@@ -101,6 +116,9 @@ void RenderClientAPI_Init( void )
 	api.IsDead = RenderClient_IsDead;
 	api.CalcFirstPersonRefdef = RenderClient_CalcFirstPersonRefdef;
 	api.StudioEvent = RenderClient_StudioEvent;
+	api.DrawNormalTriangles = RenderClient_DrawNormalTriangles;
+	api.DrawTransparentTriangles = RenderClient_DrawTransparentTriangles;
+	api.NewMap = RenderClient_NewMap;
 	api.GetPostFxState = RenderClient_GetPostFxState;
 	api.GetDebugVisualizer = RenderClient_GetDebugVisualizer;
 	api.SetRendererAPI = Renderer_PublishAPI;

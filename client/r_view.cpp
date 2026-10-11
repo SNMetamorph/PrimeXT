@@ -83,7 +83,7 @@ void V_Init( void )
 	cl_vsmoothing = CVAR_REGISTER("cl_vsmoothing", "0.05", FCVAR_ARCHIVE);
 	cl_viewsize = CVAR_GET_POINTER("viewsize");
 	
-	R_InitializeConVars();
+	RendererAPI().InitializeConVars();
 	ADD_COMMAND( "thirdperson", V_ThirdPerson );
 	ADD_COMMAND( "firstperson", V_FirstPerson );
 	ADD_COMMAND( "centerview", V_StartPitchDrift );
@@ -581,7 +581,7 @@ void V_CalcCameraRefdef( struct ref_params_s *pparams )
 		pparams->vieworg = view->origin;
 		pparams->viewangles = view->angles;
 
-		studiohdr_t *viewmonster = (studiohdr_t *)g_pEngineStudio->Mod_Extradata( view->model );
+		studiohdr_t *viewmonster = (studiohdr_t *)RendererAPI().GetEngineStudio()->Mod_Extradata( view->model );
 
 		if( viewmonster && view->curstate.eflags & EFLAG_SLERP )
 		{
@@ -991,7 +991,7 @@ void V_CalcFirstPersonRefdef( struct ref_params_s *pparams )
 void V_CalcRefdef( struct ref_params_s *pparams )
 {
 	// store a local copy in case we need to calc firstperson later
-	R_SetViewParams( pparams );
+	RendererAPI().SetViewParams( pparams );
 
 	is_paused = pparams->paused != 0;
 	if( is_paused ) 

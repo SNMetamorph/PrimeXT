@@ -61,7 +61,7 @@ void Physic_SweepTest(cl_entity_t *pTouch, const Vector &start, const Vector &mi
 	Vector trace_mins, trace_maxs, bounds[2];
 	UTIL_MoveBounds(start, mins, maxs, end, trace_mins, trace_maxs);
 
-	if (!R_StudioGetBounds(pTouch, bounds))
+	if (!RendererAPI().StudioGetBounds(pTouch, bounds))
 	{
 		tr->allsolid = false;
 		return;

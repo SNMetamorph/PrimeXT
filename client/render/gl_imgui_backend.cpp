@@ -18,7 +18,6 @@ GNU General Public License for more details.
 #include "gl_local.h"
 #include "gl_export.h"
 #include "build_info.h"
-#include "render_api/renderer_public.h"
 #include <stdio.h>
 #include <stdint.h> // intptr_t
 

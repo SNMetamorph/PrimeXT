@@ -115,11 +115,8 @@ extern void IN_ClearStates( void );
 extern void *KB_Find( const char *name );
 extern void CL_CreateMove( float frametime, struct usercmd_s *cmd, int active );
 extern int CL_IsDead( void );
+extern void CL_NewMap( void );
 extern void V_CalcRefdef( struct ref_params_s *pparams );
-
-// studio model interface obtained from the engine (see r_studioint.h)
-struct engine_studio_api_s;
-extern struct engine_studio_api_s *g_pEngineStudio;
 
 extern int PM_GetPhysEntInfo( int ent );
 
@@ -127,6 +124,8 @@ extern "C" {
 	extern void CAM_Think(void);
 	extern DLLEXPORT void CL_CameraOffset(float *ofs);
 	extern DLLEXPORT int CL_IsThirdPerson(void);
+	extern DLLEXPORT void HUD_DrawNormalTriangles(void);
+	extern DLLEXPORT void HUD_DrawTransparentTriangles(void);
 }
 
 // xxx need client dll function to get and clear impuse

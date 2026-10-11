@@ -143,7 +143,7 @@ char* READ_STRING( void )
 float READ_COORD( void )
 {
 	// g-cont. we loose precision here but keep old size of coord variable!
-	if( R_IsInitialized() && RENDER_GET_PARM( PARM_FEATURES, 0 ) & ENGINE_WRITE_LARGE_COORD )
+	if( RendererAPI().IsInitialized() && RENDER_GET_PARM( PARM_FEATURES, 0 ) & ENGINE_WRITE_LARGE_COORD )
 		return (float)(READ_SHORT());
 	return (float)(READ_SHORT() * (1.0f / 8.0f));
 }

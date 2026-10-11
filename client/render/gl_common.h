@@ -29,6 +29,7 @@ GNU General Public License for more details.
 #include "entity_state.h"
 #include "entity_types.h"
 #include "enginecallback.h"
+#include "exportdef.h"
 #include "ref_params.h"
 #include "r_studioint.h"
 #include "profiler.h"

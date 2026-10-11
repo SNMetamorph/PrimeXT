@@ -18,7 +18,6 @@ GNU General Public License for more details.
 #include "studio.h"
 #include "r_studioint.h"
 #include "gl_local.h"
-#include "render_api/renderer_public.h"
 
 CEntityEnvDynlight::CEntityEnvDynlight(cl_entity_t *ent)
 {
