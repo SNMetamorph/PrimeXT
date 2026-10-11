@@ -16,6 +16,8 @@ GNU General Public License for more details.
 #include "hud.h"
 #include "utils.h"
 #include "r_view.h"
+#include "postfx_controller.h"
+#include "imgui_manager.h"
 #include "render_api/renderer_callbacks.h"
 
 static void RenderClient_GetScreenSize( int *width, int *height )
@@ -54,6 +56,26 @@ static void RenderClient_StudioEvent( const struct mstudioevent_s *event, const 
 	HUD_StudioEvent( event, entity );
 }
 
+static void RenderClient_GetPostFxState( CPostFxParameters *state )
+{
+	*state = g_PostFxController.GetState();
+}
+
+static void RenderClient_ImGuiManagerInitialize( void )
+{
+	g_ImGuiManager.Initialize();
+}
+
+static void RenderClient_ImGuiManagerTerminate( void )
+{
+	g_ImGuiManager.Terminate();
+}
+
+static void RenderClient_ImGuiManagerNewFrame( void )
+{
+	g_ImGuiManager.NewFrame();
+}
+
 /*
 ====================
 RenderClientAPI_Init
@@ -72,6 +94,10 @@ void RenderClientAPI_Init( void )
 	api.IsDead = RenderClient_IsDead;
 	api.CalcFirstPersonRefdef = RenderClient_CalcFirstPersonRefdef;
 	api.StudioEvent = RenderClient_StudioEvent;
+	api.GetPostFxState = RenderClient_GetPostFxState;
+	api.ImGuiManagerInitialize = RenderClient_ImGuiManagerInitialize;
+	api.ImGuiManagerTerminate = RenderClient_ImGuiManagerTerminate;
+	api.ImGuiManagerNewFrame = RenderClient_ImGuiManagerNewFrame;
 
 	Renderer_SetClientAPI( api );
 }

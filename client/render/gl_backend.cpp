@@ -34,7 +34,6 @@ GNU General Public License for more details.
 #include "gl_cvars.h"
 #include "gl_debug.h"
 #include "gl_debug_visualizer_backend.h"
-#include "imgui_manager.h"
 #include "screenfade.h"
 #include "shake.h"
 #include "render_api/renderer_callbacks.h"
@@ -507,7 +506,7 @@ void GL_BackendEndFrame( ref_viewpass_t *rvp, RefParams params )
 	}
 
 	GL_CleanupDrawState();
-	g_ImGuiManager.NewFrame();
+	Renderer_GetClientAPI().ImGuiManagerNewFrame();
 
 	// restore state for correct rendering other stuff
 	GL_Setup3D();

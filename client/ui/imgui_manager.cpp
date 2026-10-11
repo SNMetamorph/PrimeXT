@@ -4,7 +4,7 @@
 #include "utils.h"
 #include "enginecallback.h"
 #include "vgui_support_int.h"
-#include "gl_imgui_backend.h"
+#include "render_api/renderer_public.h"
 
 CImGuiManager &g_ImGuiManager = CImGuiManager::GetInstance();
 
@@ -22,7 +22,7 @@ void CImGuiManager::Initialize()
     ApplyStyles();
     SetupKeyboardMapping();
     SetupCursorMapping();
-    m_pBackend->Init(nullptr);
+    R_ImGuiBackendInit(nullptr);
     m_WindowSystem.Initialize();
 }
 
@@ -34,20 +34,20 @@ void CImGuiManager::VidInitialize()
 void CImGuiManager::Terminate()
 {
     m_WindowSystem.Terminate();
-    m_pBackend->Shutdown();
+    R_ImGuiBackendShutdown();
 }
 
 void CImGuiManager::NewFrame()
 {
     CheckVguiApiPresence();
-    m_pBackend->NewFrame();
+    R_ImGuiBackendNewFrame();
     UpdateMouseState();
     UpdateKeyModifiers();
     UpdateTextInputState();
     ImGui::NewFrame();
     m_WindowSystem.NewFrame();
     ImGui::Render();
-    m_pBackend->RenderDrawData(ImGui::GetDrawData());
+    R_ImGuiBackendRenderDrawData(ImGui::GetDrawData());
 }
 
 /*
@@ -64,7 +64,6 @@ bool CImGuiManager::KeyInput(bool keyDown, int keyNumber, const char *bindName)
 
 CImGuiManager::CImGuiManager()
 {
-    m_pBackend = std::make_unique<CImGuiBackend>();
 }
 
 CImGuiManager::~CImGuiManager()

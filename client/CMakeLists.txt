@@ -43,6 +43,7 @@ list(APPEND CLDLL_SOURCES
 	"render_client_api.cpp"
 	"render_api/renderer_shared.cpp"
 	"render_api/renderer_callbacks.cpp"
+	"render_api/postfx_parameters.cpp"
 	"visualizer/debug_visualizer.cpp"
 )
 

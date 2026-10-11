@@ -18,6 +18,7 @@ GNU General Public License for more details.
 #include "gl_local.h"
 #include "gl_export.h"
 #include "build_info.h"
+#include "render_api/renderer_public.h"
 #include <stdio.h>
 #include <stdint.h> // intptr_t
 
@@ -613,4 +614,31 @@ void CImGuiBackend::DestroyDeviceObjects()
     if (bd->ElementsHandle) { pglDeleteBuffersARB(1, &bd->ElementsHandle); bd->ElementsHandle = 0; }
     if (bd->ShaderHandle) { pglDeleteProgram(bd->ShaderHandle); bd->ShaderHandle = 0; }
     DestroyFontsTexture();
+}
+
+/*
+====================
+Renderer-owned ImGui OpenGL backend
+====================
+*/
+static CImGuiBackend g_ImGuiBackend;
+
+bool R_ImGuiBackendInit( const char *glslVersion )
+{
+    return g_ImGuiBackend.Init( glslVersion );
+}
+
+void R_ImGuiBackendShutdown( void )
+{
+    g_ImGuiBackend.Shutdown();
+}
+
+void R_ImGuiBackendNewFrame( void )
+{
+    g_ImGuiBackend.NewFrame();
+}
+
+void R_ImGuiBackendRenderDrawData( ImDrawData *drawData )
+{
+    g_ImGuiBackend.RenderDrawData( drawData );
 }
