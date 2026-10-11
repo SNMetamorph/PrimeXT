@@ -15,6 +15,7 @@ GNU General Public License for more details.
 */
 
 #pragma once
+#include "enginecallback.h"
 #include "render_api.h"
 #include <stdint.h>
 
@@ -63,3 +64,55 @@ private:
 
 	int32_t m_iInternalIndex = 0;
 };
+
+// engine texture API wrappers, operates with TextureHandle
+inline TextureHandle CREATE_TEXTURE(const char *name, int width, int height, const void *buffer, int flags)
+{
+	return (*gRenderfuncs.GL_CreateTexture)(name, width, height, buffer, static_cast<texFlags_t>(flags));
+}
+
+inline TextureHandle CREATE_TEXTURE_ARRAY(const char *name, int width, int height, int depth, const void *buffer, int flags)
+{
+	return (*gRenderfuncs.GL_CreateTextureArray)(name, width, height, depth, buffer, static_cast<texFlags_t>(flags));
+}
+
+inline void GL_Bind(int32_t tmu, TextureHandle texnum)
+{
+	(*gRenderfuncs.GL_Bind)(tmu, texnum.ToInt());
+}
+
+inline void FREE_TEXTURE(TextureHandle texHandle)
+{
+	(*gRenderfuncs.GL_FreeTexture)(texHandle.ToInt());
+	texHandle = 0;
+}
+
+inline const uint8_t *GET_TEXTURE_DATA(TextureHandle texHandle)
+{
+	return (*gRenderfuncs.GL_TextureData)(texHandle.ToInt());
+}
+
+inline TextureHandle LOAD_TEXTURE(const char *name, const uint8_t *buf, size_t size, int flags)
+{
+	return (*gRenderfuncs.GL_LoadTexture)(name, buf, size, flags);
+}
+
+inline TextureHandle LOAD_TEXTURE_ARRAY(const char **names, int flags)
+{
+	return (*gRenderfuncs.GL_LoadTextureArray)(names, flags);
+}
+
+inline TextureHandle FIND_TEXTURE(const char *name)
+{
+	return (*gRenderfuncs.GL_FindTexture)(name);
+}
+
+inline void CIN_UPLOAD_FRAME(TextureHandle texture, int cols, int rows, int width, int height, const byte *data)
+{
+	(*gRenderfuncs.AVI_UploadRawFrame)(texture.ToInt(), cols, rows, width, height, data);
+}
+
+inline void GL_UpdateTexSize(TextureHandle texture, int width, int height, int depth)
+{
+	(*gRenderfuncs.GL_UpdateTexSize)(texture.ToInt(), width, height, depth);
+}

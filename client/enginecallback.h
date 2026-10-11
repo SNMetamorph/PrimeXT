@@ -15,13 +15,13 @@ GNU General Public License for more details.
 
 #ifndef ENGINECALLBACK_H
 #define ENGINECALLBACK_H
+#include "vector.h"	// must precede engine headers (const.h includes it inside extern "C")
 #include "cdll_int.h"
 #include "render_api.h"
 #include "com_model.h"
 #include "event_api.h"
 #include "pm_defs.h"
 #include "mobility_int.h"
-#include "texture_handle.h"
 
 extern cl_enginefunc_t gEngfuncs;
 extern mobile_engfuncs_t gMobileAPI;
@@ -135,60 +135,9 @@ inline void PlaySound( int iSound, float vol ) { gEngfuncs.pfnPlaySoundByIndex( 
 
 #define GL_GetProcAddress		(*gRenderfuncs.GL_GetProcAddress)
 
-inline TextureHandle CREATE_TEXTURE(const char *name, int width, int height, const void *buffer, int flags)
-{
-	return (*gRenderfuncs.GL_CreateTexture)(name, width, height, buffer, static_cast<texFlags_t>(flags));
-}
-
-inline TextureHandle CREATE_TEXTURE_ARRAY(const char *name, int width, int height, int depth, const void *buffer, int flags)
-{
-	return (*gRenderfuncs.GL_CreateTextureArray)(name, width, height, depth, buffer, static_cast<texFlags_t>(flags));
-}
-
-inline void GL_Bind(int32_t tmu, TextureHandle texnum)
-{
-	(*gRenderfuncs.GL_Bind)(tmu, texnum.ToInt());
-}
-
-inline void FREE_TEXTURE(TextureHandle texHandle)
-{
-	(*gRenderfuncs.GL_FreeTexture)(texHandle.ToInt());
-	texHandle = 0;
-}
-	
-inline const uint8_t *GET_TEXTURE_DATA(TextureHandle texHandle)
-{
-	return (*gRenderfuncs.GL_TextureData)(texHandle.ToInt());
-}
-
-inline TextureHandle LOAD_TEXTURE(const char *name, const uint8_t *buf, size_t size, int flags)
-{
-	return (*gRenderfuncs.GL_LoadTexture)(name, buf, size, flags);
-}
-
-inline TextureHandle LOAD_TEXTURE_ARRAY(const char **names, int flags)
-{
-	return (*gRenderfuncs.GL_LoadTextureArray)(names, flags);
-}
-
-inline TextureHandle FIND_TEXTURE(const char *name)
-{
-	return (*gRenderfuncs.GL_FindTexture)(name);
-}
-
 inline model_t *MODEL_HANDLE(int modelindex)
 {
 	return reinterpret_cast<model_t*>((*gRenderfuncs.pfnGetModel)(modelindex));
-}
-
-inline void CIN_UPLOAD_FRAME(TextureHandle texture, int cols, int rows, int width, int height, const byte *data)
-{
-	(*gRenderfuncs.AVI_UploadRawFrame)(texture.ToInt(), cols, rows, width, height, data);
-}
-
-inline void GL_UpdateTexSize(TextureHandle texture, int width, int height, int depth)
-{
-	(*gRenderfuncs.GL_UpdateTexSize)(texture.ToInt(), width, height, depth);
 }
 
 //#define R_LightVec( p0, p1 )		(*gRenderfuncs.LightVec)( p0, p1, NULL )
