@@ -73,9 +73,6 @@ list(APPEND CLDLL_SOURCES
 	"${CMAKE_SOURCE_DIR}/public/crclib.cpp"
 )
 
-# render source files
-file(GLOB RENDER_SOURCES "render/*.cpp")
-
 # entity wrappers source files
 file(GLOB ENTITIES_SOURCES "entities/*.cpp")
 
@@ -97,16 +94,18 @@ list(APPEND IMGUI_SOURCES
 )
 
 list(APPEND CLDLL_SOURCES ${IMGUI_SOURCES})
-list(APPEND CLDLL_SOURCES ${RENDER_SOURCES})
 list(APPEND CLDLL_SOURCES ${ENTITIES_SOURCES})
 list(APPEND CLDLL_SOURCES ${GAME_EVENTS_SOURCES})
 list(APPEND CLDLL_SOURCES ${WEAPONS_SHARED_SOURCES})
 add_library(${PROJECT_NAME} SHARED ${CLDLL_SOURCES})
 add_dependencies(${PROJECT_NAME} build_info)
 
+# renderer is built as a separate static library, see render/CMakeLists.txt
+add_subdirectory(render)
+target_link_libraries(${PROJECT_NAME} PRIVATE renderer)
+
 target_include_directories(${PROJECT_NAME} PRIVATE
 	"."
-	"render/"
 	"ui/"
 	"entities/"
 	"../common"
