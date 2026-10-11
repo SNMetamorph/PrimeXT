@@ -18,6 +18,17 @@ GNU General Public License for more details.
 #include "vector.h"	// must precede engine headers (const.h includes it inside extern "C")
 #include "cdll_int.h"
 
+#ifdef _WIN32
+typedef HMODULE dllhandle_t;
+#else
+typedef void* dllhandle_t;
+#endif
+typedef struct dllfunc_s
+{
+	const char *name;
+	void	**func;
+} dllfunc_t;
+
 // developer levels
 enum
 {
@@ -33,5 +44,8 @@ void ALERT( ALERT_TYPE level, char *szFmt, ... );
 
 // load sprite with resolution suffix substitution
 SpriteHandle LoadSprite( const char *pszName );
+
+// remove file from the game directory
+bool Sys_RemoveFile( const char *path );
 
 #endif//RENDERER_SHARED_H

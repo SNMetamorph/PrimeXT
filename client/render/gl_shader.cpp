@@ -13,8 +13,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 */
 
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include "ref_params.h"
 #include "gl_local.h"

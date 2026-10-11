@@ -4,8 +4,7 @@
 //		2006
 
 #include "gl_postprocess.h"
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include "gl_local.h"
 #include "stringlib.h"

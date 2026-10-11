@@ -15,8 +15,7 @@ GNU General Public License for more details.
 
 #define EXTERN
 #include "gl_export.h"
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "gl_local.h"
 #include <stringlib.h>
 #include "gl_world.h"

@@ -14,8 +14,7 @@ GNU General Public License for more details.
 */
 
 #include <stdarg.h>
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include "com_model.h"
 #include <stringlib.h>
