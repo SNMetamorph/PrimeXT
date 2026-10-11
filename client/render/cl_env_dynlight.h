@@ -14,10 +14,8 @@ GNU General Public License for more details.
 */
 
 #pragma once
-#include "hud.h"
-#include "utils.h"
+#include "cl_entity.h"
 #include "vector.h"
-#include "entity_types.h"
 
 class CEntityEnvDynlight
 {
