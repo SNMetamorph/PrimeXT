@@ -9,11 +9,9 @@
 #include "ref_params.h"
 #include "pm_movevars.h"
 #include "pm_defs.h"
-#include "gl_local.h"
 #include "r_studioint.h"
-#include "gl_studio.h"
-#include "gl_cvars.h"
 #include <mathlib.h>
+#include "render_api/renderer_public.h"
 
 // thirdperson camera
 void CAM_Think( void ) {}
@@ -583,7 +581,7 @@ void V_CalcCameraRefdef( struct ref_params_s *pparams )
 		pparams->vieworg = view->origin;
 		pparams->viewangles = view->angles;
 
-		studiohdr_t *viewmonster = (studiohdr_t *)IEngineStudio.Mod_Extradata( view->model );
+		studiohdr_t *viewmonster = (studiohdr_t *)g_pEngineStudio->Mod_Extradata( view->model );
 
 		if( viewmonster && view->curstate.eflags & EFLAG_SLERP )
 		{
@@ -993,7 +991,7 @@ void V_CalcFirstPersonRefdef( struct ref_params_s *pparams )
 void V_CalcRefdef( struct ref_params_s *pparams )
 {
 	// store a local copy in case we need to calc firstperson later
-	memcpy( &tr.viewparams, pparams, sizeof( ref_params_t ));
+	R_SetViewParams( pparams );
 
 	is_paused = pparams->paused != 0;
 	if( is_paused ) 

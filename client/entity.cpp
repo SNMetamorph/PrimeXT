@@ -17,10 +17,6 @@
 #include "event_api.h"
 #include "pm_defs.h"
 #include "pmtrace.h"	
-#include "gl_local.h"
-#include "gl_studio.h"
-#include "gl_cvars.h"
-#include "gl_rpart.h"
 #include "exportdef.h"
 #include "render_api/renderer_public.h"
 #include "events/egon_fire_event.h"
@@ -36,6 +32,19 @@ int r_currentMessageNum = 0;
 int GlowFilterEntities ( int type, struct cl_entity_s *ent, const char *modelname ); // buz
 
 /*
+======================
+IsLocalPlayerEntity
+
+check if the entity belongs to the local player
+======================
+*/
+static bool IsLocalPlayerEntity( const cl_entity_t *e )
+{
+	cl_entity_t *local = gEngfuncs.GetLocalPlayer();
+	return local && e->index == local->index && e->curstate.entityType == ET_PLAYER;
+}
+
+/*
 ========================
 HUD_AddEntity
 	Return 0 to filter entity from visible list for rendering
@@ -49,12 +58,8 @@ int DLLEXPORT HUD_AddEntity(int type, struct cl_entity_s *ent, const char *model
 		ent->curstate.renderamt = 255;
 	}
 
-	if( g_fRenderInitialized )
+	if( R_UseCustomRenderer())
 	{
-		// use engine renderer
-		if(cv_renderer->value == 0 )
-			return 1;
-
 		if( type == ET_BEAM )
 			return 1;	// let the engine draw beams
 
@@ -280,8 +285,8 @@ void DlightFlash( const Vector &origin, int index )
 {
 	CDynLight *pl = CL_AllocDlight( index );
 	R_SetupLightParams( pl, origin, g_vecZero, 128.0f, 0.0f, LIGHT_OMNI, DLF_NOSHADOWS );
-	pl->color = Vector( 1.75f, 1.5f, 1.25f );
-	pl->die = GET_CLIENT_TIME() + 0.06f;
+	R_SetDlightColor( pl, Vector( 1.75f, 1.5f, 1.25f ));
+	R_SetDlightDie( pl, GET_CLIENT_TIME() + 0.06f );
 }
 
 /*
@@ -299,16 +304,16 @@ void HUD_MuzzleFlash( const cl_entity_t *e, const Vector &pos, const Vector &fwd
 	int		flags = 0;
 	float		scale;
 
-	if( RP_NORMALPASS( ))
+	if( R_IsNormalPass( ))
 	{
 		if( e == gEngfuncs.GetViewModel( ))
 			flags |= EF_NOREFLECT|EF_NODEPTHTEST;
-		else if( e->player && RP_LOCALCLIENT( e ))
+		else if( e->player && IsLocalPlayerEntity( e ))
 			flags |= EF_REFLECTONLY;
 	}
 	else
 	{
-		if( e->player && RP_LOCALCLIENT( e ))
+		if( e->player && IsLocalPlayerEntity( e ))
 			flags |= EF_REFLECTONLY;
 	}
 
@@ -336,7 +341,7 @@ void HUD_MuzzleFlash( const cl_entity_t *e, const Vector &pos, const Vector &fwd
 	pTemp->entity.curstate.framerate = 10;
 	pTemp->entity.curstate.renderfx = 0;
 	pTemp->entity.angles = flash_angles;
-	pTemp->die = tr.time + 0.015f; // die at next frame
+	pTemp->die = GET_CLIENT_TIME() + 0.015f; // die at next frame
 	pTemp->entity.curstate.body = body;
 //	pTemp->flags |= FTENT_MDLANIMATE|FTENT_MDLANIMATELOOP;
 	pTemp->entity.angles[2] = RANDOM_LONG( 0, 359 );
@@ -373,13 +378,13 @@ void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct
 		R_StudioAttachmentPosDir( entity, 0, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[0], entity->index ); 		
-		g_pParticles.GunSmoke(entity->attachment[0], 2);
+		R_GunSmoke(entity->attachment[0], 2);
 		break;
 	case 5007:		 		
-		g_pParticles.GunSmoke(entity->attachment[0], 2);
+		R_GunSmoke(entity->attachment[0], 2);
 		break;
 	case 5008:		 		
-		g_pParticles.GunSmoke(entity->attachment[1], 2);
+		R_GunSmoke(entity->attachment[1], 2);
 		break;
 	case 5009: // custom shell ejection
 		shell = gEngfuncs.pEventAPI->EV_FindModelIndex( event->options );
@@ -395,19 +400,19 @@ void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct
 		R_StudioAttachmentPosDir( entity, 1, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[1], entity->index );
-		g_pParticles.GunSmoke(entity->attachment[1], 2);
+		R_GunSmoke(entity->attachment[1], 2);
 		break;
 	case 5021:
 		R_StudioAttachmentPosDir( entity, 2, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[2], entity->index );
-		g_pParticles.GunSmoke(entity->attachment[2], 2);
+		R_GunSmoke(entity->attachment[2], 2);
 		break;
 	case 5031:
 		R_StudioAttachmentPosDir( entity, 3, &pos, &dir );
 		HUD_MuzzleFlash( entity, pos, dir, atoi( event->options), mul );
 		DlightFlash((float *)&entity->attachment[3], entity->index );
-		g_pParticles.GunSmoke(entity->attachment[3], 2);
+		R_GunSmoke(entity->attachment[3], 2);
 		break;
 	case 5002:
 		gEngfuncs.pEfxAPI->R_SparkEffect( (float *)&entity->attachment[0], atoi( event->options), -100, 100 );
@@ -871,7 +876,7 @@ void DLLEXPORT HUD_TempEntUpdate (
 			// Cull to PVS (not frustum cull, just PVS)
 			if ( !(pTemp->flags & FTENT_NOMODEL ) )
 			{
-				if( g_fRenderInitialized )
+				if( R_IsInitialized())
 				{
 					Callback_AddVisibleEntity( &pTemp->entity );
 				}

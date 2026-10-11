@@ -15,6 +15,7 @@ GNU General Public License for more details.
 
 #ifndef R_WEATHER_H
 #define R_WEATHER_H
+#include "render_api/renderer_types.h"
 
 #define DRIPSPEED			900	// speed of raindrips (pixel per secs)
 #define SNOWSPEED			200	// speed of snowflakes
@@ -58,6 +59,6 @@ typedef struct cl_rainfx
 void R_InitWeather( void );
 void R_ResetWeather( void );
 void R_DrawWeather( void );
-void R_ParseRainMessage( void );
+void R_SetupRain( const rain_params_t &params );
 
 #endif//R_WEATHER_H

@@ -34,7 +34,6 @@ extern int r_currentMessageNum;
 extern float v_idlescale;
 
 extern int g_iXashEngineBuildNumber;
-extern bool g_fRenderInitialized;
 
 #ifdef _WIN32
 typedef HMODULE dllhandle_t;
@@ -126,9 +125,6 @@ extern "C"
 	void DLLEXPORT HUD_TxferPredictionData(struct entity_state_s *ps, const struct entity_state_s *pps, struct clientdata_s *pcd, const struct clientdata_s *ppcd, struct weapon_data_s *wd, const struct weapon_data_s *pwd);
 	void DLLEXPORT HUD_TempEntUpdate(double frametime, double client_time, double cl_gravity, struct tempent_s **ppTempEntFree, struct tempent_s **ppTempEntActive, int (*Callback_AddVisibleEntity)(struct cl_entity_s *pEntity), void (*Callback_TempEntPlaySound)(struct tempent_s *pTemp, float damp));
 	struct cl_entity_s DLLEXPORT *HUD_GetUserEntity(int index);
-
-	int DLLEXPORT HUD_GetRenderInterface(int version, render_api_t * renderfuncs, render_interface_t * callback);
-	int DLLEXPORT HUD_GetStudioModelInterface(int version, struct r_studio_interface_s **ppinterface, struct engine_studio_api_s *pstudio);
 }
 
 extern int CL_ButtonBits( int );
@@ -150,10 +146,9 @@ extern void CL_CreateMove( float frametime, struct usercmd_s *cmd, int active );
 extern int CL_IsDead( void );
 extern void V_CalcRefdef( struct ref_params_s *pparams );
 
-extern void CreateDecal(const Vector &p, const Vector &n, float ang, const char *sz, int flags = 0, int eIdx = 0, int mIdx = 0, bool source = true);
-
-void UTIL_CreateAurora( cl_entity_t *ent, const char *file, int attachment, float lifetime = 0.0f );
-void UTIL_RemoveAurora( cl_entity_t *ent );
+// studio model interface obtained from the engine (see r_studioint.h)
+struct engine_studio_api_s;
+extern struct engine_studio_api_s *g_pEngineStudio;
 
 extern int PM_GetPhysEntInfo( int ent );
 

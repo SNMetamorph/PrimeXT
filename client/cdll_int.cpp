@@ -20,12 +20,12 @@
 
 #include "hud.h"
 #include "utils.h"
-#include "gl_local.h"
+#include "render_api/renderer_public.h"
 #include <mathlib.h>
 #include "usercmd.h"
 #include "entity_state.h"
 #include "cdll_exp.h"
-#include "tri.h"
+#include "r_studioint.h"
 #include "mobility_int.h"
 #include "imgui_manager.h"
 #include "meshdesc_factory.h"
@@ -42,6 +42,7 @@ int g_iXashEngineBuildNumber;
 cl_enginefunc_t gEngfuncs;
 mobile_engfuncs_t gMobileAPI;
 render_api_t gRenderfuncs;
+engine_studio_api_t *g_pEngineStudio;
 static std::unique_ptr<CGameEventManager> g_pEventManager;
 static std::unique_ptr<CWeaponPredictingContext> g_pWeaponPredicting;
 CHud gHUD;
@@ -194,7 +195,7 @@ void DLLEXPORT HUD_Init( void )
 	InitInput();
 	gHUD.Init();
 
-	if (g_fRenderInitialized)
+	if (R_IsInitialized())
 		GL_Init();
 }
 
@@ -202,7 +203,7 @@ void DLLEXPORT HUD_Shutdown( void )
 {
 	ShutdownInput();
 
-	if (g_fRenderInitialized)
+	if (R_IsInitialized())
 		GL_Shutdown();
 
 	if (g_pEventManager) {
@@ -424,6 +425,19 @@ void CL_NewMap()
 		g_pWeaponPredicting.reset();
 	}
 	g_pWeaponPredicting = std::make_unique<CWeaponPredictingContext>();
+}
+
+/*
+=========================
+HUD_GetStudioModelInterface
+
+Called by the engine to set up studio model rendering interface
+=========================
+*/
+extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_studio_interface_s **ppinterface, engine_studio_api_t *pstudio )
+{
+	g_pEngineStudio = pstudio;
+	return R_InitStudioInterface( version, ppinterface, pstudio );
 }
 
 cldll_func_t cldll_func = 

@@ -725,16 +725,6 @@ inline void R_StudioClearLightCache( void )
 	g_StudioRenderer.ClearLightCache();
 }
 
-inline void R_StudioAttachmentPosAng( const cl_entity_t *ent, int num, Vector *pos, Vector *ang )
-{
-	g_StudioRenderer.StudioGetAttachment( ent, num, pos, ang, NULL );
-}
-
-inline void R_StudioAttachmentPosDir( const cl_entity_t *ent, int num, Vector *pos, Vector *dir )
-{
-	g_StudioRenderer.StudioGetAttachment( ent, num, pos, NULL, dir );
-}
-
 inline Vector R_StudioAttachmentPos( const cl_entity_t *ent, int num )
 {
 	Vector pos = g_vecZero;
@@ -766,11 +756,6 @@ inline int R_StudioLookupAttachment(const cl_entity_t *ent, const char *name)
 inline void R_UpdateLatchedVars( cl_entity_t *e, qboolean reset )
 {
 	g_StudioRenderer.UpdateLatchedVars( e, reset );
-}
-
-inline void R_StudioSetBonesExternal( const cl_entity_t *ent, const Vector pos[], const Radian ang[] )
-{
-	g_StudioRenderer.StudioSetBonesExternal( ent, pos, ang );
 }
 
 #endif// GL_STUDIO_H

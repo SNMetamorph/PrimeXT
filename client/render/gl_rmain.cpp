@@ -30,6 +30,7 @@ GNU General Public License for more details.
 #include "r_weather.h"
 #include "tri.h"
 #include "render_api/renderer_callbacks.h"
+#include "render_api/renderer_public.h"
 
 ref_globals_t	tr;
 ref_instance_t	*RI = NULL;
@@ -45,6 +46,32 @@ bool g_fRenderInitialized = false;
 bool R_SkyIsVisible( void )
 {
 	return FBitSet( RI->view.flags, RF_SKYVISIBLE ) ? true : false;
+}
+
+/*
+====================
+Facade for the client code
+====================
+*/
+bool R_IsInitialized( void )
+{
+	return g_fRenderInitialized;
+}
+
+bool R_UseCustomRenderer( void )
+{
+	return g_fRenderInitialized && CVAR_TO_BOOL( cv_renderer );
+}
+
+bool R_IsNormalPass( void )
+{
+	return FBitSet( RI->params, RP_NONVIEWERREF ) == 0;
+}
+
+void R_SetViewParams( const ref_params_t *pparams )
+{
+	// store a local copy in case we need to calc firstperson later
+	memcpy( &tr.viewparams, pparams, sizeof( ref_params_t ));
 }
 
 void R_InitRefState( void )
