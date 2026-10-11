@@ -144,6 +144,10 @@ inline RefParams operator|(RefParams a, RefParams b)
 #define RP_NORMALPASS()	( FBitSet( RI->params, RP_NONVIEWERREF ) == 0 )
 #define RP_CUBEPASS()	( FBitSet( RI->params, RP_SKYVIEW|RP_ENVVIEW ))
 
+#define CHECKVISBIT( vis, b )		((b) >= 0 ? (byte)((vis)[(b) >> 3] & (1 << ((b) & 7))) : (byte)false )
+#define SETVISBIT( vis, b )( void )	((b) >= 0 ? (byte)((vis)[(b) >> 3] |= (1 << ((b) & 7))) : (byte)false )
+#define CLEARVISBIT( vis, b )( void )	((b) >= 0 ? (byte)((vis)[(b) >> 3] &= ~(1 << ((b) & 7))) : (byte)false )
+
 #define TF_LIGHTMAP		(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_HAS_ALPHA)
 #define TF_DELUXMAP		(TF_NOMIPMAP|TF_NORMALMAP|TF_ATLAS_PAGE)
 #define TF_IMAGE		(TF_NOMIPMAP|TF_CLAMP)
@@ -992,5 +996,57 @@ void GL_Shutdown(void);
 bool GL_Support(int r_ext);
 bool GL_SupportExtension(const char *name);
 void R_VidInit(void);
+
+//
+// r_utils.cpp
+//
+typedef struct leaflist_s
+{
+	int		count;
+	int		maxcount;
+	bool		overflowed;
+	short		*list;
+	Vector		mins, maxs;
+	struct mnode_s	*headnode;	// for overflows where each leaf can't be stored individually
+} leaflist_t;
+
+extern float g_hullcolor[8][3];
+extern int g_boxpnt[6][4];
+
+int WorldToScreen( const Vector &world, Vector &screen );
+float PackColor( const color24 &color );
+color24 UnpackColor( float pack );
+float ComputePixelWidthOfSphere( const Vector &vecOrigin, float flRadius );
+bool UTIL_IsLocal( int idx );
+int Mod_BoxLeafnums( const Vector &mins, const Vector &maxs, short *list, int listsize, mnode_t **headnode );
+bool Mod_HeadnodeVisible( mnode_t *node, const byte *visbits );
+bool Mod_BoxVisible( const Vector mins, const Vector maxs, const byte *visbits );
+void Mod_DecompressVis( const byte *in, byte *pvs );
+byte *Mod_DecompressVis( const byte *in, model_t *model );
+byte *Mod_LeafPVS( mleaf_t *leaf, model_t *model );
+mleaf_t *Mod_PointInLeaf( Vector p, mnode_t *node );
+byte *Mod_GetCurrentVis( void );
+bool Mod_CheckBoxVisible( const Vector &absmin, const Vector &absmax );
+bool Mod_CheckEntityPVS( cl_entity_t *ent );
+bool Mod_CheckEntityLeafPVS( const Vector &absmin, const Vector &absmax, struct mleaf_s *leaf );
+bool Mod_CheckTempEntityPVS( struct tempent_s *pTemp );
+int Mod_GetType( int modelIndex );
+void Mod_GetFrames( int modelIndex, int &numFrames );
+mleaf_t *GetVisCache( mleaf_t *lastleaf, mleaf_t *leaf, byte *pvs );
+void SetDLightVis( struct mworldlight_s *wl, int leafnum );
+void MergeDLightVis( struct mworldlight_s *wl, int leafnum );
+bool R_ClipPolygon( int numPoints, Vector *points, const struct mplane_s *plane, int *numClipped, Vector *clipped );
+void R_SplitPolygon( int numPoints, Vector *points, const struct mplane_s *plane, int *numFront, Vector *front, int *numBack, Vector *back );
+void R_TransformWorldToDevice( const Vector &world, Vector &ndc );
+void R_TransformDeviceToScreen( const Vector &ndc, Vector &screen );
+void R_BoundsForAABB( const Vector &absmin, const Vector &absmax, Vector bbox[8] );
+void R_DrawScissorRectangle( float x, float y, float w, float h );
+bool R_ScissorForAABB( const Vector &absmin, const Vector &absmax, float *x, float *y, float *w, float *h );
+bool R_ScissorForCorners( const Vector bbox[8], float *x, float *y, float *w, float *h );
+bool R_ScissorForFrustum( class CFrustum *frustum, float *x, float *y, float *w, float *h );
+bool R_AABBToScreen( const Vector &absmin, const Vector &absmax, Vector2D &scrmin, Vector2D &scrmax, wrect_t *rect = NULL );
+void BuildGammaTable( void );
+float TextureToLinear( int c );
+int LinearToTexture( float f );
 
 #endif//GL_LOCAL_H

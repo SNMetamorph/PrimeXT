@@ -17,6 +17,7 @@ GNU General Public License for more details.
 #ifndef GL_STUDIO_H
 #define GL_STUDIO_H
 
+#include "gl_local.h"
 #include "pmtrace.h"
 #include "studio.h"
 #include "utllinkedlist.h"
@@ -677,11 +678,6 @@ inline int R_CreateStudioDecalList( decallist_t *pList, int count )
 inline void R_ClearStudioDecals( void )
 {
 	g_StudioRenderer.StudioClearDecals();
-}
-
-inline int R_StudioGetBounds( cl_entity_t *e, Vector bounds[2] )
-{
-	return g_StudioRenderer.StudioGetBounds( e, bounds );
 }
 
 inline int R_StudioGetBounds( CSolidEntry *entry, Vector bounds[2] )

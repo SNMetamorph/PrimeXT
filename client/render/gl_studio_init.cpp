@@ -30,6 +30,7 @@ GNU General Public License for more details.
 #include "gl_shader.h"
 #include "visualizer/debug_visualizer.h"
 #include "gl_world.h"
+#include "render_api/renderer_public.h"
 #include <cmath>
 #include <vector>
 #include <algorithm>
@@ -62,6 +63,17 @@ extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_stud
 
 	// Success
 	return 1;
+}
+
+//================================================================================================
+//
+//	R_StudioGetBounds
+//
+//	get bounding box of the studio model attached to the entity
+//================================================================================================
+int R_StudioGetBounds( cl_entity_t *e, Vector bounds[2] )
+{
+	return g_StudioRenderer.StudioGetBounds( e, bounds );
 }
 
 //================================================================================================
