@@ -22,6 +22,7 @@ GNU General Public License for more details.
 #include "enginecallback.h"
 #include "gl_world.h"
 #include "profiler.h"
+#include "render_api/renderer_shared.h"
 
 typedef unsigned char byte;
 typedef unsigned short word;
@@ -30,19 +31,11 @@ typedef int (*pfnUserMsgHook)( const char *pszName, int iSize, void *pbuf );
 typedef int (*cmpfunc)( const void *a, const void *b );
 
 //extern int pause; conflicts with libc
-extern int developer_level;
 extern int r_currentMessageNum;
 extern float v_idlescale;
 
 extern int g_iXashEngineBuildNumber;
 extern bool g_fRenderInitialized;
-
-enum
-{
-	DEV_NONE = 0,
-	DEV_NORMAL,
-	DEV_EXTENDED
-};
 
 #ifdef _WIN32
 typedef HMODULE dllhandle_t;
@@ -57,7 +50,6 @@ typedef struct dllfunc_s
 
 client_sprite_t *GetSpriteList( client_sprite_t *pList, const char *psz, int iRes, int iCount );
 extern void DrawQuad( float xmin, float ymin, float xmax, float ymax );
-extern void ALERT( ALERT_TYPE level, char *szFmt, ... );
 
 // dll managment
 bool Sys_LoadLibrary( const char *dllname, dllhandle_t *handle, const dllfunc_t *fcts = NULL );
@@ -121,8 +113,6 @@ inline void UnpackRGBA(int &r, int &g, int &b, int &a, unsigned int ulRGBA)
 	g = (ulRGBA & 0xFF00) >> 8;
 	b = (ulRGBA & 0xFF) >> 0;
 }
-
-SpriteHandle LoadSprite( const char *pszName );
 
 typedef struct leaflist_s
 {

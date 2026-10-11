@@ -27,39 +27,11 @@ GNU General Public License for more details.
 
 /*
 =============
-pfnAlertMessage
+g_hullcolor
 
+hull colors for debug purposes
 =============
 */
-void ALERT( ALERT_TYPE level, char *szFmt, ... )
-{
-	char	buffer[2048];	// must support > 1k messages
-	va_list	args;
-
-	if( developer_level <= DEV_NONE )
-		return;
-
-	if( level == at_aiconsole && developer_level < DEV_EXTENDED )
-		return;
-
-	va_start( args, szFmt );
-	Q_vsnprintf( buffer, 2048, szFmt, args );
-	va_end( args );
-
-	if( level == at_warning )
-	{
-		gEngfuncs.Con_Printf( va( "^3Warning:^7 %s", buffer ));
-	}
-	else if( level == at_error  )
-	{
-		gEngfuncs.Con_Printf( va( "^1Error:^7 %s", buffer ));
-	} 
-	else
-	{
-		gEngfuncs.Con_Printf( buffer );
-	}
-}
-
 float g_hullcolor[8][3] = 
 {
 { 1.0f, 1.0f, 1.0f },
@@ -185,20 +157,6 @@ static float ComputePixelDiameterOfSphere(const Vector &vecAbsOrigin, float flRa
 float ComputePixelWidthOfSphere(const Vector &vecOrigin, float flRadius)
 {
 	return ComputePixelDiameterOfSphere(vecOrigin, flRadius) * 2.0f;
-}
-
-SpriteHandle LoadSprite( const char *pszName )
-{
-	char sz[256]; 
-	int i;
-
-	if( ScreenWidth < 640 )
-		i = 320;
-	else i = 640;
-
-	Q_snprintf( sz, sizeof( sz ), pszName, i );
-
-	return SPR_Load( sz );
 }
 
 void Physic_SweepTest(cl_entity_t *pTouch, const Vector &start, const Vector &mins, const Vector &maxs, const Vector &end, trace_t *tr)
