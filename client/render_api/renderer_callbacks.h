@@ -20,6 +20,7 @@ struct ref_params_s;
 struct mstudioevent_s;
 struct cl_entity_s;
 class CPostFxParameters;
+class IDebugVisualizer;
 
 // table of callbacks provided by the client code for the renderer
 typedef struct renderer_client_api_s
@@ -32,6 +33,7 @@ typedef struct renderer_client_api_s
 	void	(*CalcFirstPersonRefdef)( struct ref_params_s *pparams );
 	void	(*StudioEvent)( const struct mstudioevent_s *event, const struct cl_entity_s *entity );
 	void	(*GetPostFxState)( CPostFxParameters *state );
+	IDebugVisualizer *(*GetDebugVisualizer)( void );
 	void	(*ImGuiManagerInitialize)( void );
 	void	(*ImGuiManagerTerminate)( void );
 	void	(*ImGuiManagerNewFrame)( void );

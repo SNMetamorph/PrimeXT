@@ -14,63 +14,21 @@ GNU General Public License for more details.
 */
 
 #pragma once
-#include "vector.h"
-#include "frustum.h"
-#include <array>
-#include <vector>
-#include <optional>
-#include <variant>
+#include "render_api/debug_visualizer.h"
 
-class CDebugVisualizer
+class CDebugVisualizer : public IDebugVisualizer
 {
 public:
-	enum class BlendMode { Alpha, Additive };
-
-	struct AABBData { Vector mins, maxs; };
-	struct SphereData { Vector center; float radius; };
-	struct VectorData { Vector position, direction; };
-	struct FrustumData { CFrustum frustum; };
-	struct FilledBoxData {
-		std::array<Vector, 8> corners;
-		std::array<Vector, 6> faceColors;
-		float alpha;
-		BlendMode blendMode;
-	};
-
-	class Primitive
-	{
-	public:
-		using DataVariant = std::variant<AABBData, SphereData, VectorData, FrustumData, FilledBoxData>;
-
-		enum class Class
-		{
-			AABB,
-			Sphere,
-			Vector,
-			Frustum,
-			FilledBox,
-		};
-
-		Primitive(Class type, Vector color, std::optional<float> lifespan, bool depthTest, DataVariant data, float lineWidth = 1.0f);
-
-		Class type;
-		bool depthTest;
-		bool rendered;
-		float lineWidth;
-		Vector color;
-		std::optional<float> expirationTime;
-		DataVariant data;
-	};
-
 	static CDebugVisualizer& GetInstance();
-	const std::vector<Primitive>& GetPrimitives() const { return m_primitives; }
 	void RunFrame();
 
-	void DrawAABB(const Vector &mins, const Vector &maxs, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f);
-	void DrawSphere(const Vector &center, float radius, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f);
-	void DrawVector(const Vector &position, const Vector& direction, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f);
-	void DrawFrustum(const CFrustum &frustum, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f);
-	void DrawFilledBox(const std::array<Vector, 8> &corners, const std::array<Vector, 6> &faceColors, float alpha, std::optional<float> lifespan, bool depthTest, BlendMode blendMode = BlendMode::Alpha);
+	const std::vector<Primitive> &GetPrimitives() const override { return m_primitives; }
+
+	void DrawAABB(const Vector &mins, const Vector &maxs, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f) override;
+	void DrawSphere(const Vector &center, float radius, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f) override;
+	void DrawVector(const Vector &position, const Vector& direction, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f) override;
+	void DrawFrustum(const CFrustum &frustum, Vector color, std::optional<float> lifespan, bool depthTest, float lineWidth = 1.0f) override;
+	void DrawFilledBox(const std::array<Vector, 8> &corners, const std::array<Vector, 6> &faceColors, float alpha, std::optional<float> lifespan, bool depthTest, BlendMode blendMode = BlendMode::Alpha) override;
 	// ...and other geometric primitives as needed
 
 private:
