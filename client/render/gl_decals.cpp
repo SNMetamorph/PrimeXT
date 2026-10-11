@@ -3,8 +3,7 @@
 //
 //		2006
 
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include "cdll_int.h"
 #include "com_model.h"

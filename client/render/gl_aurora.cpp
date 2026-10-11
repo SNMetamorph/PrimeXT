@@ -1,6 +1,5 @@
 // 02/08/02 November235: Particle System
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include <stringlib.h>
 #include "entity_state.h"

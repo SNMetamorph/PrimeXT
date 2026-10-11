@@ -6,8 +6,7 @@
 //=============================================================================
 
 #include "tri.h"
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "wrect.h"
 #include "const.h"
 #include "entity_state.h"

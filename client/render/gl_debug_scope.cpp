@@ -16,7 +16,7 @@ GNU General Public License for more details.
 #include "gl_debug_scope.h"
 #include "gl_export.h"
 #include "gl_local.h"
-#include "utils.h"
+#include "gl_common.h"
 
 COpenGLDebugScope::COpenGLDebugScope(const char *funcName, int line)
 {

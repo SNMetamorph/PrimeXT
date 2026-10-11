@@ -15,7 +15,7 @@ GNU General Public License for more details.
 
 #include "gl_debug_visualizer_backend.h"
 #include "gl_local.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "mathlib.h"
 #include "render_api/renderer_callbacks.h"
 #include <algorithm>

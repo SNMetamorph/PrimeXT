@@ -75,3 +75,25 @@ SpriteHandle LoadSprite( const char *pszName )
 
 	return SPR_Load( sz );
 }
+
+/*
+=============
+Sys_RemoveFile
+
+remove file from the game directory
+=============
+*/
+bool Sys_RemoveFile( const char *path )
+{
+	static char	real_path[1024];
+	int	iRet = false;
+
+	if( !path || !*path )
+		return false;
+
+	Q_snprintf( real_path, sizeof( real_path ), "%s/%s", gEngfuncs.pfnGetGameDirectory(), path );
+	COM_FixSlashes( real_path );
+	iRet = remove( real_path );
+
+	return (iRet == 0) ? true : false;
+}

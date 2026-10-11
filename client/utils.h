@@ -35,17 +35,6 @@ extern float v_idlescale;
 
 extern int g_iXashEngineBuildNumber;
 
-#ifdef _WIN32
-typedef HMODULE dllhandle_t;
-#else
-typedef void* dllhandle_t;
-#endif
-typedef struct dllfunc_s
-{
-	const char *name;
-	void	**func;
-} dllfunc_t;
-
 client_sprite_t *GetSpriteList( client_sprite_t *pList, const char *psz, int iRes, int iCount );
 extern void DrawQuad( float xmin, float ymin, float xmax, float ymax );
 
@@ -53,7 +42,6 @@ extern void DrawQuad( float xmin, float ymin, float xmax, float ymax );
 bool Sys_LoadLibrary( const char *dllname, dllhandle_t *handle, const dllfunc_t *fcts = NULL );
 void *Sys_GetProcAddress( dllhandle_t handle, const char *name );
 void Sys_FreeLibrary( dllhandle_t *handle );
-bool Sys_RemoveFile(const char *path);
 
 // ScreenHeight returns the height of the screen, in pixels
 #define ScreenHeight	(gHUD.m_scrinfo.iHeight)
@@ -82,23 +70,6 @@ inline void UnpackRGB(int &r, int &g, int &b, unsigned long ulRGB)
 	r = (ulRGB & 0xFF0000) >>16;
 	g = (ulRGB & 0xFF00) >> 8;
 	b = ulRGB & 0xFF;
-}
-
-inline unsigned int PackRGBA(int r, int g, int b, int a)
-{
-	r = bound(0, r, 255);
-	g = bound(0, g, 255);
-	b = bound(0, b, 255);
-	a = bound(0, a, 255);
-	return ((a) << 24 | (r) << 16 | (g) << 8 | (b));
-}
-
-inline void UnpackRGBA(int &r, int &g, int &b, int &a, unsigned int ulRGBA)
-{
-	a = (ulRGBA & 0xFF000000) >> 24;
-	r = (ulRGBA & 0xFF0000) >> 16;
-	g = (ulRGBA & 0xFF00) >> 8;
-	b = (ulRGBA & 0xFF) >> 0;
 }
 
 bool UTIL_IsPlayer( int idx );

@@ -3,8 +3,7 @@
 //
 //		2006
 
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "gl_local.h"
 #include "gl_shader.h"
 #include "gl_cvars.h"

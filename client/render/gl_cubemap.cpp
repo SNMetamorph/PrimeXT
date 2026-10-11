@@ -14,8 +14,7 @@ GNU General Public License for more details.
 */
 
 #include "gl_cubemap.h"
-#include "hud.h"
-#include "utils.h"
+#include "gl_common.h"
 #include "const.h"
 #include "com_model.h"
 #include "ref_params.h"
