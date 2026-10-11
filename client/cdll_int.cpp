@@ -37,7 +37,6 @@
 #include "visualizer/debug_visualizer.h"
 #include <memory>
 
-int developer_level;
 int g_iXashEngineBuildNumber;
 cl_enginefunc_t gEngfuncs;
 mobile_engfuncs_t gMobileAPI;
