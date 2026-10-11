@@ -14,6 +14,7 @@
 #include "gl_studio.h"
 #include "gl_aurora.h"
 #include "gl_cvars.h"
+#include "render_api/renderer_callbacks.h"
 
 CParticleSystemManager	g_pParticleSystems; // buz - static single object
 
@@ -809,7 +810,7 @@ AURSTATE CParticleSystem :: UpdateSystem( float frametime )
 	if( m_pEntity != NULL )
 	{
 		// don't update if the system is outside the player's PVS.
-		if( m_pEntity->curstate.messagenum != r_currentMessageNum )
+		if( m_pEntity->curstate.messagenum != Renderer_GetClientAPI().GetCurrentMessageNum() )
 			return AURORA_INVISIBLE;
 
 		// time-based particle system
@@ -926,7 +927,7 @@ void CParticleSystem :: DrawSystem( void )
 	if( m_pEntity != NULL )
 	{
 		// don't draw if the system is outside the player's PVS.
-		if( m_pEntity->curstate.messagenum != r_currentMessageNum )
+		if( m_pEntity->curstate.messagenum != Renderer_GetClientAPI().GetCurrentMessageNum() )
 			return;
 	}
 

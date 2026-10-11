@@ -29,6 +29,7 @@ GNU General Public License for more details.
 #include "gl_debug.h"
 #include "r_weather.h"
 #include "tri.h"
+#include "render_api/renderer_callbacks.h"
 
 ref_globals_t	tr;
 ref_instance_t	*RI = NULL;
@@ -1016,7 +1017,7 @@ int HUD_RenderFrame( const struct ref_viewpass_s *rvp )
 		if ( FBitSet( rvp->flags, RF_DRAW_OVERVIEW ))
 			SetBits( refParams, RP_DRAW_OVERVIEW );
 
-		if (CL_IsThirdPerson())
+		if (Renderer_GetClientAPI().IsThirdPerson())
 			SetBits( refParams, RP_THIRDPERSON );
 	}
 	else

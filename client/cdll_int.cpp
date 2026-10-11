@@ -35,6 +35,7 @@
 #include "filesystem_utils.h"
 #include "build_info.h"
 #include "visualizer/debug_visualizer.h"
+#include "render_api/renderer_callbacks.h"
 #include <memory>
 
 int g_iXashEngineBuildNumber;
@@ -154,6 +155,9 @@ int Initialize( cl_enginefunc_t *pEnginefuncs, int iVersion )
 		BuildInfo::GetArchitecture(),
 		BuildInfo::GetPlatform()
 	);
+
+	// register client callbacks for the renderer
+	RenderClientAPI_Init();
 
 	g_pEventManager = std::make_unique<CGameEventManager>();
 	return 1;
