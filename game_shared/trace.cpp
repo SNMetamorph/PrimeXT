@@ -23,9 +23,7 @@ GNU General Public License for more details.
 #include "stringlib.h"
 
 #ifdef CLIENT_DLL
-#include "utils.h"
-#include "gl_local.h"
-#include "render_api.h"
+#include "render_api/renderer_shared.h"
 #else
 #include "edict.h"
 #include "eiface.h"
