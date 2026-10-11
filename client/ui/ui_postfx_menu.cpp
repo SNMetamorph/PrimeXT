@@ -2,8 +2,8 @@
 #include "postfx_controller.h"
 #include "imgui.h"
 #include "hud.h"
-#include "gl_cvars.h"
 #include "keydefs.h"
+#include "render_api/renderer_public.h"
 
 bool CImGuiPostFxMenu::m_bVisible = false;
 
@@ -107,7 +107,7 @@ void CImGuiPostFxMenu::BeginColorPicker()
 void CImGuiPostFxMenu::LoadParameters()
 {
     CPostFxParameters state = g_PostFxController.GetState();
-    m_ParametersCache.enabled = CVAR_TO_BOOL(r_postfx_enable);
+    m_ParametersCache.enabled = R_GetPostFxEnabled();
     m_ParametersCache.brightness = state.GetBrightness();
     m_ParametersCache.saturation = state.GetSaturation();
     m_ParametersCache.contrast = state.GetContrast();
@@ -122,7 +122,7 @@ void CImGuiPostFxMenu::LoadParameters()
 void CImGuiPostFxMenu::StoreParameters()
 {
     CPostFxParameters state;
-    r_postfx_enable->value = m_ParametersCache.enabled ? 1.0f : 0.0f;
+    R_SetPostFxEnabled( m_ParametersCache.enabled );
     state.SetBrightness(m_ParametersCache.brightness);
     state.SetSaturation(m_ParametersCache.saturation);
     state.SetContrast(m_ParametersCache.contrast);

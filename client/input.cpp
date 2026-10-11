@@ -24,7 +24,6 @@
 #include "r_view.h"
 #include "keydefs.h"
 #include <mathlib.h>
-#include "gl_local.h"
 
 #define BUTTON_DOWN		1
 #define IMPULSE_DOWN	2

@@ -14,7 +14,9 @@ GNU General Public License for more details.
 */
 
 #include "cl_env_dynlight.h"
-#include "gl_studio.h"
+#include "studio.h"
+#include "r_studioint.h"
+#include "render_api/renderer_public.h"
 
 CEntityEnvDynlight::CEntityEnvDynlight(cl_entity_t *ent)
 {
@@ -100,7 +102,7 @@ void CEntityEnvDynlight::GetLightVectors(Vector &origin, Vector &angles) const
 	if (m_pEntity->curstate.aiment > 0 && m_pEntity->curstate.movetype == MOVETYPE_FOLLOW)
 	{
 		cl_entity_t *pParent = GET_ENTITY(m_pEntity->curstate.aiment);
-		studiohdr_t *pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata(pParent->model);
+		studiohdr_t *pStudioHeader = (studiohdr_t *)g_pEngineStudio->Mod_Extradata(pParent->model);
 
 		if (pParent && pParent->model && pStudioHeader != NULL)
 		{

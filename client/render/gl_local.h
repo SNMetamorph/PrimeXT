@@ -726,6 +726,7 @@ typedef struct
 extern glState_t		glState;
 extern glConfig_t		glConfig;
 extern engine_studio_api_t	IEngineStudio;
+extern bool		g_fRenderInitialized;
 extern float		gldepthmin, gldepthmax;
 extern int		sunSize[MAX_SHADOWMAPS];
 extern char		r_speeds_msg[2048];

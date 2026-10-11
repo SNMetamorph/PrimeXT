@@ -15,9 +15,9 @@
 
 #include "hud.h"
 #include "utils.h"
-#include "gl_local.h"
 #include "pm_movevars.h"
 #include "enginefeatures.h"
+#include "render_api/renderer_public.h"
 
 static byte	*gpBuf;
 static const char	*gpszName;
@@ -143,7 +143,7 @@ char* READ_STRING( void )
 float READ_COORD( void )
 {
 	// g-cont. we loose precision here but keep old size of coord variable!
-	if( g_fRenderInitialized && RENDER_GET_PARM( PARM_FEATURES, 0 ) & ENGINE_WRITE_LARGE_COORD )
+	if( R_IsInitialized() && RENDER_GET_PARM( PARM_FEATURES, 0 ) & ENGINE_WRITE_LARGE_COORD )
 		return (float)(READ_SHORT());
 	return (float)(READ_SHORT() * (1.0f / 8.0f));
 }

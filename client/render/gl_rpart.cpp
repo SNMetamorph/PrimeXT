@@ -25,6 +25,7 @@ GNU General Public License for more details.
 #include "event_api.h"
 #include "triangleapi.h"
 #include "gl_sprite.h"
+#include "render_api/renderer_public.h"
 
 CQuakePartSystem	g_pParticles;
 
@@ -1190,4 +1191,15 @@ void CQuakePartSystem :: BulletParticles( const Vector &org, const Vector &dir )
 		if( !AddParticle( &src, m_hSmoke, flags))
 			return;
 	}
+}
+/*
+================
+R_GunSmoke
+
+facade for the client code
+================
+*/
+void R_GunSmoke( const Vector &pos, int count )
+{
+	g_pParticles.GunSmoke( pos, count );
 }

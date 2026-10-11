@@ -23,6 +23,7 @@ GNU General Public License for more details.
 #include "gl_world.h"
 #include "gl_grass.h"
 #include "gl_cvars.h"
+#include "render_api/renderer_public.h"
 
 /*
 =============================================================================
@@ -368,6 +369,34 @@ void R_SetupLightParams( CDynLight *pl, const Vector &origin, const Vector &angl
 		pl->update = true;
 		pl->fov = fov;
 	}
+}
+
+/*
+================
+R_SetDlightColor
+
+set color of the dynamic light for the client code
+================
+*/
+void R_SetDlightColor( CDynLight *pl, const Vector &color )
+{
+	ASSERT( pl != NULL );
+
+	pl->color = color;
+}
+
+/*
+================
+R_SetDlightDie
+
+set lifetime of the dynamic light for the client code
+================
+*/
+void R_SetDlightDie( CDynLight *pl, float die )
+{
+	ASSERT( pl != NULL );
+
+	pl->die = die;
 }
 
 /*

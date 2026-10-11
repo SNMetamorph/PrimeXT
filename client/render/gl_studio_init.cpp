@@ -43,10 +43,12 @@ engine_studio_api_t IEngineStudio;
 CStudioModelRenderer g_StudioRenderer;
 
 //================================================================================================
-//			HUD_GetStudioModelInterface
-//	Export this function for the engine to use the studio renderer class to render objects.
+//
+//	R_InitStudioInterface
+//
+//	Called by the client on HUD_GetStudioModelInterface, copies engine studio interface
 //================================================================================================
-extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_studio_interface_s **ppinterface, struct engine_studio_api_s *pstudio )
+int R_InitStudioInterface( int version, struct r_studio_interface_s **ppinterface, struct engine_studio_api_s *pstudio )
 {
 	if( version != STUDIO_INTERFACE_VERSION )
 		return 0;
@@ -75,6 +77,51 @@ extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_stud
 int R_StudioGetBounds( cl_entity_t *e, Vector bounds[2] )
 {
 	return g_StudioRenderer.StudioGetBounds( e, bounds );
+}
+
+//================================================================================================
+//
+//	Studio state and decal helpers for the client code
+//
+//================================================================================================
+void R_StudioPushEntityState( cl_entity_t *ent )
+{
+	g_StudioRenderer.PushEntityState( ent );
+}
+
+void R_StudioPopEntityState( cl_entity_t *ent )
+{
+	g_StudioRenderer.PopEntityState( ent );
+}
+
+void R_StudioModelStateToEntity( cl_entity_t *ent, const modelstate_t *state )
+{
+	g_StudioRenderer.ModelStateToEntity( ent, state );
+}
+
+void R_StudioDecalShoot( const Vector &normal, const Vector &end, const char *name, cl_entity_t *ent, int flags, modelstate_t *state )
+{
+	g_StudioRenderer.StudioDecalShoot( normal, end, name, ent, flags, state );
+}
+
+void R_StudioRemoveAllDecals( int entityIndex )
+{
+	g_StudioRenderer.RemoveAllDecals( entityIndex );
+}
+
+void R_StudioSetBonesExternal( const cl_entity_t *ent, const Vector pos[], const Radian ang[] )
+{
+	g_StudioRenderer.StudioSetBonesExternal( ent, pos, ang );
+}
+
+void R_StudioAttachmentPosDir( const cl_entity_t *ent, int num, Vector *pos, Vector *dir )
+{
+	g_StudioRenderer.StudioGetAttachment( ent, num, pos, NULL, dir );
+}
+
+void R_StudioAttachmentPosAng( const cl_entity_t *ent, int num, Vector *pos, Vector *ang )
+{
+	g_StudioRenderer.StudioGetAttachment( ent, num, pos, ang, NULL );
 }
 
 //================================================================================================
