@@ -22,6 +22,7 @@
 #include "gl_cvars.h"
 #include "gl_rpart.h"
 #include "exportdef.h"
+#include "render_api/renderer_public.h"
 #include "events/egon_fire_event.h"
 
 void Game_AddObjects( void );
@@ -318,7 +319,7 @@ void HUD_MuzzleFlash( const cl_entity_t *e, const Vector &pos, const Vector &fwd
 	modelIndex = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/m_flash1.mdl");
 	if( !modelIndex ) return;
 
-	Mod_GetFrames( modelIndex, frameCount );
+	frameCount = R_GetModelFrameCount( modelIndex );
 
 	if( body > ( frameCount - 1 ))
 		body = frameCount - 1;
