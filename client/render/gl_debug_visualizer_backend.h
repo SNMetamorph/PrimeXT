@@ -16,7 +16,7 @@ GNU General Public License for more details.
 #pragma once
 #include "gl_export.h"
 #include "shader.h"
-#include "visualizer/debug_visualizer.h"
+#include "render_api/debug_visualizer.h"
 #include <map>
 #include <vector>
 
@@ -51,7 +51,7 @@ private:
 			return a.lineWidth < b.lineWidth;
 		}
 	};
-	struct TriBucketKey { bool depthTest; CDebugVisualizer::BlendMode blendMode; };
+	struct TriBucketKey { bool depthTest; IDebugVisualizer::BlendMode blendMode; };
 	struct TriBucketKeyLess {
 		bool operator()(const TriBucketKey &a, const TriBucketKey &b) const {
 			if (a.depthTest != b.depthTest) return a.depthTest < b.depthTest;
@@ -59,11 +59,11 @@ private:
 		}
 	};
 
-	void TessellateAABB(const CDebugVisualizer::AABBData &data, const Vector &color, std::vector<SVertex> &out);
-	void TessellateSphere(const CDebugVisualizer::SphereData &data, const Vector &color, std::vector<SVertex> &out);
-	void TessellateVector(const CDebugVisualizer::VectorData &data, const Vector &color, std::vector<SVertex> &out);
-	void TessellateFrustum(const CDebugVisualizer::FrustumData &data, const Vector &color, std::vector<SVertex> &out);
-	void TessellateFilledBox(const CDebugVisualizer::FilledBoxData &data, std::vector<SVertex> &out);
+	void TessellateAABB(const IDebugVisualizer::AABBData &data, const Vector &color, std::vector<SVertex> &out);
+	void TessellateSphere(const IDebugVisualizer::SphereData &data, const Vector &color, std::vector<SVertex> &out);
+	void TessellateVector(const IDebugVisualizer::VectorData &data, const Vector &color, std::vector<SVertex> &out);
+	void TessellateFrustum(const IDebugVisualizer::FrustumData &data, const Vector &color, std::vector<SVertex> &out);
+	void TessellateFilledBox(const IDebugVisualizer::FilledBoxData &data, std::vector<SVertex> &out);
 	void RenderPrimitives(const std::vector<SVertex> &verts, GLenum topology);
 
 	std::map<LineBucketKey, std::vector<SVertex>, LineBucketKeyLess> m_lineBuckets;

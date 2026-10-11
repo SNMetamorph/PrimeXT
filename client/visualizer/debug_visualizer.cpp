@@ -17,7 +17,7 @@ GNU General Public License for more details.
 #include "hud.h"
 #include <algorithm>
 
-CDebugVisualizer::Primitive::Primitive(Class type, Vector color, std::optional<float> lifespan, bool depthTest, DataVariant data, float lineWidth) :
+IDebugVisualizer::Primitive::Primitive(Class type, Vector color, std::optional<float> lifespan, bool depthTest, DataVariant data, float lineWidth) :
 	type(type),
 	depthTest(depthTest),
 	rendered(false),

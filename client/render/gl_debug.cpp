@@ -22,7 +22,8 @@
 #include "vertex_fmt.h"
 #include "gl_cvars.h"
 #include "mathlib.h"
-#include "visualizer/debug_visualizer.h"
+#include "render_api/debug_visualizer.h"
+#include "render_api/renderer_callbacks.h"
 #include "gl_debug_overlay_2d.h"
 
 void GL_GpuMemUsage_f( void )
@@ -141,7 +142,7 @@ void R_RenderLightProbe( mlightprobe_t *probe )
 	std::array<Vector, 8> corners;
 	CubeCorners( probe->origin, rad, corners );
 
-	CDebugVisualizer::GetInstance().DrawFilledBox( corners, faceColors, 1.0f, std::nullopt, true );
+	Renderer_GetClientAPI().GetDebugVisualizer()->DrawFilledBox( corners, faceColors, 1.0f, std::nullopt, true );
 }
 
 void R_RenderCubemap( mcubemap_t *cube )
@@ -156,7 +157,7 @@ void R_RenderCubemap( mcubemap_t *cube )
 	std::array<Vector, 8> corners;
 	CubeCorners( cube->origin, rad, corners );
 
-	CDebugVisualizer::GetInstance().DrawFilledBox( corners, faceColors, 1.0f, std::nullopt, true );
+	Renderer_GetClientAPI().GetDebugVisualizer()->DrawFilledBox( corners, faceColors, 1.0f, std::nullopt, true );
 }
 
 void R_RenderLightProbeInternal( const Vector &origin, const Vector lightCube[] )
@@ -190,7 +191,7 @@ static void R_DrawAABB( const Vector &absmin, const Vector &absmax, int contents
 	case CONTENTS_WATER: color = Vector( 0.0f, 0.5f, 1.0f ); break; // blue for water
 	default:             color = Vector( 0.5f, 0.5f, 0.5f ); break; // gray otherwise
 	}
-	CDebugVisualizer::GetInstance().DrawAABB( absmin, absmax, color, std::nullopt, false );
+	Renderer_GetClientAPI().GetDebugVisualizer()->DrawAABB( absmin, absmax, color, std::nullopt, false );
 }
 
 /*
@@ -304,7 +305,7 @@ void DBG_DrawLightFrustum( void )
 	if( !CVAR_TO_BOOL( r_scissor_light_debug ) || !RP_NORMALPASS( ))
 		return;
 
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 	const Vector frustumColor(1.0f, 1.0f, 0.0f);  // yellow
 	const Vector bboxColor(1.0f, 0.0f, 1.0f);     // magenta
 
@@ -322,20 +323,20 @@ void DBG_DrawLightFrustum( void )
 			if( pl->type == LIGHT_DIRECTIONAL )
 			{
 				for (int j = 0; j < NUM_SHADOW_SPLITS + 1; j++)
-					visualizer.DrawFrustum(pl->splitFrustum[j], frustumColor, std::nullopt, true);
+					pVisualizer->DrawFrustum(pl->splitFrustum[j], frustumColor, std::nullopt, true);
 			}
 			else if( pl->type == LIGHT_OMNI )
 			{
-				visualizer.DrawSphere(pl->origin, pl->radius, frustumColor, std::nullopt, true);
+				pVisualizer->DrawSphere(pl->origin, pl->radius, frustumColor, std::nullopt, true);
 			}
 			else
 			{
-				visualizer.DrawFrustum(pl->frustum, frustumColor, std::nullopt, true);
+				pVisualizer->DrawFrustum(pl->frustum, frustumColor, std::nullopt, true);
 			}
 		}
 		else
 		{
-			visualizer.DrawAABB(pl->absmin, pl->absmax, bboxColor, std::nullopt, true);
+			pVisualizer->DrawAABB(pl->absmin, pl->absmax, bboxColor, std::nullopt, true);
 		}
 	}
 }
@@ -373,7 +374,7 @@ void DrawTangentSpaces( void )
 	const Vector tangentColor( 1.0f, 0.0f, 0.0f );
 	const Vector binormalColor( 0.0f, 1.0f, 0.0f );
 	const Vector normalColor( 0.0f, 0.0f, 1.0f );
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 
 	for( int i = 0; i < worldmodel->nummodelsurfaces; i++ )
 	{
@@ -387,9 +388,9 @@ void DrawTangentSpaces( void )
 
 		for( int j = 0; j < esrf->numverts; j++, mv++ )
 		{
-			visualizer.DrawVector( mv->vertex, Vector( mv->tangent )  * vecLen, tangentColor,  std::nullopt, false );
-			visualizer.DrawVector( mv->vertex, Vector( mv->binormal ) * vecLen, binormalColor, std::nullopt, false );
-			visualizer.DrawVector( mv->vertex, Vector( mv->normal )   * vecLen, normalColor,   std::nullopt, false );
+			pVisualizer->DrawVector( mv->vertex, Vector( mv->tangent )  * vecLen, tangentColor,  std::nullopt, false );
+			pVisualizer->DrawVector( mv->vertex, Vector( mv->binormal ) * vecLen, binormalColor, std::nullopt, false );
+			pVisualizer->DrawVector( mv->vertex, Vector( mv->normal )   * vecLen, normalColor,   std::nullopt, false );
 		}
 	}
 }
@@ -400,7 +401,7 @@ void DrawWireFrame( void )
 		return;
 
 	GL_DEBUG_SCOPE();
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 	const Vector solidColor( 1.0f, 1.0f, 1.0f ); // white: solid surfaces
 	const Vector transColor( 0.0f, 1.0f, 0.0f ); // green: translucent surfaces
 
@@ -412,7 +413,7 @@ void DrawWireFrame( void )
 			bvert_t *vb = &world->vertexes[es->firstvertex + ((j + 1) % es->numverts)];
 			const Vector a = Vector(va->vertex) + Vector(va->normal) * 0.1f;
 			const Vector b = Vector(vb->vertex) + Vector(vb->normal) * 0.1f;
-			visualizer.DrawVector( a, b - a, color, std::nullopt, false );
+			pVisualizer->DrawVector( a, b - a, color, std::nullopt, false );
 		}
 	};
 
@@ -437,7 +438,7 @@ void DrawWirePoly( msurface_t *surf )
 		return;
 
 	GL_DEBUG_SCOPE();
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 	const Vector color( 0.5f, 1.0f, 0.36f );
 	mextrasurf_t *es = surf->info;
 	for( int j = 0; j < es->numverts; j++ )
@@ -446,7 +447,7 @@ void DrawWirePoly( msurface_t *surf )
 		bvert_t *vb = &world->vertexes[es->firstvertex + ((j + 1) % es->numverts)];
 		const Vector a = Vector(va->vertex) + Vector(va->normal) * 0.1f;
 		const Vector b = Vector(vb->vertex) + Vector(vb->normal) * 0.1f;
-		visualizer.DrawVector( a, b - a, color, std::nullopt, false, 4.0f );
+		pVisualizer->DrawVector( a, b - a, color, std::nullopt, false, 4.0f );
 	}
 }
 

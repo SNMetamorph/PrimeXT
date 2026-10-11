@@ -28,9 +28,10 @@ GNU General Public License for more details.
 #include "triangleapi.h"
 #include "entity_types.h"
 #include "gl_shader.h"
-#include "visualizer/debug_visualizer.h"
+#include "render_api/debug_visualizer.h"
 #include "gl_world.h"
 #include "render_api/renderer_public.h"
+#include "render_api/renderer_callbacks.h"
 #include <cmath>
 #include <vector>
 #include <algorithm>
@@ -105,7 +106,7 @@ void CBaseBoneSetup :: debugLine( const Vector& origin, const Vector& dest, int 
 {
 	const Vector color( r / 255.0f, g / 255.0f, b / 255.0f );
 	const std::optional<float> lifespan = (duration > 0.0f) ? std::optional<float>( duration ) : std::nullopt;
-	CDebugVisualizer::GetInstance().DrawVector( origin, dest - origin, color, lifespan, !noDepthTest );
+	Renderer_GetClientAPI().GetDebugVisualizer()->DrawVector( origin, dest - origin, color, lifespan, !noDepthTest );
 }
 
 vbomesh_t::~vbomesh_t()

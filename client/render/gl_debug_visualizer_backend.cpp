@@ -17,6 +17,7 @@ GNU General Public License for more details.
 #include "gl_local.h"
 #include "utils.h"
 #include "mathlib.h"
+#include "render_api/renderer_callbacks.h"
 #include <algorithm>
 #include <cmath>
 #include <variant>
@@ -82,25 +83,25 @@ void CDebugVisualizerBackend::DrawFrame()
 	for (auto &kv : m_lineBuckets) kv.second.clear();
 	for (auto &kv : m_triBuckets)  kv.second.clear();
 
-	const auto &primitives = CDebugVisualizer::GetInstance().GetPrimitives();
-	for (const CDebugVisualizer::Primitive &primitive : primitives)
+	const auto &primitives = Renderer_GetClientAPI().GetDebugVisualizer()->GetPrimitives();
+	for (const IDebugVisualizer::Primitive &primitive : primitives)
 	{
 		std::visit([&](const auto &payload) {
 			using T = std::decay_t<decltype(payload)>;
-			if constexpr (std::is_same_v<T, CDebugVisualizer::FilledBoxData>) {
+			if constexpr (std::is_same_v<T, IDebugVisualizer::FilledBoxData>) {
 				TriBucketKey key { primitive.depthTest, payload.blendMode };
 				TessellateFilledBox(payload, m_triBuckets[key]);
 			}
 			else {
 				LineBucketKey key { primitive.depthTest, primitive.lineWidth };
 				std::vector<SVertex> &bucket = m_lineBuckets[key];
-				if constexpr (std::is_same_v<T, CDebugVisualizer::AABBData>)
+				if constexpr (std::is_same_v<T, IDebugVisualizer::AABBData>)
 					TessellateAABB(payload, primitive.color, bucket);
-				else if constexpr (std::is_same_v<T, CDebugVisualizer::SphereData>)
+				else if constexpr (std::is_same_v<T, IDebugVisualizer::SphereData>)
 					TessellateSphere(payload, primitive.color, bucket);
-				else if constexpr (std::is_same_v<T, CDebugVisualizer::VectorData>)
+				else if constexpr (std::is_same_v<T, IDebugVisualizer::VectorData>)
 					TessellateVector(payload, primitive.color, bucket);
-				else if constexpr (std::is_same_v<T, CDebugVisualizer::FrustumData>)
+				else if constexpr (std::is_same_v<T, IDebugVisualizer::FrustumData>)
 					TessellateFrustum(payload, primitive.color, bucket);
 			}
 		}, primitive.data);
@@ -158,7 +159,7 @@ void CDebugVisualizerBackend::DrawFrame()
 		if (kv.first.depthTest) pglEnable(GL_DEPTH_TEST);
 		else                    pglDisable(GL_DEPTH_TEST);
 		pglEnable(GL_BLEND);
-		if (kv.first.blendMode == CDebugVisualizer::BlendMode::Additive)
+		if (kv.first.blendMode == IDebugVisualizer::BlendMode::Additive)
 			pglBlendFunc(GL_SRC_ALPHA, GL_ONE);
 		else
 			pglBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -194,7 +195,7 @@ void CDebugVisualizerBackend::RenderPrimitives(const std::vector<SVertex> &verts
 	}
 }
 
-void CDebugVisualizerBackend::TessellateAABB(const CDebugVisualizer::AABBData &data, const Vector &color, std::vector<SVertex> &out)
+void CDebugVisualizerBackend::TessellateAABB(const IDebugVisualizer::AABBData &data, const Vector &color, std::vector<SVertex> &out)
 {
 	Vector from = data.mins;
 	Vector to = data.maxs;
@@ -227,7 +228,7 @@ void CDebugVisualizerBackend::TessellateAABB(const CDebugVisualizer::AABBData &d
 	}
 }
 
-void CDebugVisualizerBackend::TessellateSphere(const CDebugVisualizer::SphereData &data, const Vector &color, std::vector<SVertex> &out)
+void CDebugVisualizerBackend::TessellateSphere(const IDebugVisualizer::SphereData &data, const Vector &color, std::vector<SVertex> &out)
 {
 	const unsigned int latitudeDivisions = 8;
 	const unsigned int longitudeDivisions = 8;
@@ -251,13 +252,13 @@ void CDebugVisualizerBackend::TessellateSphere(const CDebugVisualizer::SphereDat
 	}
 }
 
-void CDebugVisualizerBackend::TessellateVector(const CDebugVisualizer::VectorData &data, const Vector &color, std::vector<SVertex> &out)
+void CDebugVisualizerBackend::TessellateVector(const IDebugVisualizer::VectorData &data, const Vector &color, std::vector<SVertex> &out)
 {
 	out.push_back({ data.position, color, 1.0f });
 	out.push_back({ data.position + data.direction, color, 1.0f });
 }
 
-void CDebugVisualizerBackend::TessellateFrustum(const CDebugVisualizer::FrustumData &data, const Vector &color, std::vector<SVertex> &out)
+void CDebugVisualizerBackend::TessellateFrustum(const IDebugVisualizer::FrustumData &data, const Vector &color, std::vector<SVertex> &out)
 {
 	Vector corners[8];
 	data.frustum.ComputeFrustumCorners(corners);
@@ -276,7 +277,7 @@ void CDebugVisualizerBackend::TessellateFrustum(const CDebugVisualizer::FrustumD
 	}
 }
 
-void CDebugVisualizerBackend::TessellateFilledBox(const CDebugVisualizer::FilledBoxData &data, std::vector<SVertex> &out)
+void CDebugVisualizerBackend::TessellateFilledBox(const IDebugVisualizer::FilledBoxData &data, std::vector<SVertex> &out)
 {
 	// Face ordering matches engine-wide g_boxpnt: +X, +Y, +Z, -X, -Y, -Z.
 	// Corners use HL convention: bit 0 set = min-X, bit 1 set = min-Y, bit 2 set = min-Z.

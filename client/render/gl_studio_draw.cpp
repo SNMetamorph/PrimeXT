@@ -30,7 +30,7 @@ GNU General Public License for more details.
 #include "gl_shader.h"
 #include "gl_world.h"
 #include "gl_cvars.h"
-#include "visualizer/debug_visualizer.h"
+#include "render_api/debug_visualizer.h"
 #include "render_api/renderer_callbacks.h"
 
 #define LIGHT_INTERP_UPDATE	0.1f
@@ -1864,7 +1864,7 @@ StudioDrawBones
 void CStudioModelRenderer :: StudioDrawBones( void )
 {
 	mstudiobone_t *pbones = (mstudiobone_t *) ((byte *)m_pStudioHeader + m_pStudioHeader->boneindex);
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 
 	const Vector limbColor( 1.0f, 0.7f, 0.0f );       // orange: bone -> parent segment
 	const Vector jointColor( 0.0f, 0.0f, 0.8f );      // blue:   interior joint markers
@@ -1880,15 +1880,15 @@ void CStudioModelRenderer :: StudioDrawBones( void )
 		if( pbones[i].parent >= 0 )
 		{
 			m_pModelInstance->m_pbones[pbones[i].parent].GetOrigin( parentOrigin );
-			visualizer.DrawVector( parentOrigin, origin - parentOrigin, limbColor, std::nullopt, true );
+			pVisualizer->DrawVector( parentOrigin, origin - parentOrigin, limbColor, std::nullopt, true );
 
 			if( pbones[pbones[i].parent].parent != -1 )
-				visualizer.DrawSphere( parentOrigin, jointRadius, jointColor, std::nullopt, true );
-			visualizer.DrawSphere( origin, jointRadius, jointColor, std::nullopt, true );
+				pVisualizer->DrawSphere( parentOrigin, jointRadius, jointColor, std::nullopt, true );
+			pVisualizer->DrawSphere( origin, jointRadius, jointColor, std::nullopt, true );
 		}
 		else
 		{
-			visualizer.DrawSphere( origin, rootRadius, rootColor, std::nullopt, true );
+			pVisualizer->DrawSphere( origin, rootRadius, rootColor, std::nullopt, true );
 		}
 	}
 }
@@ -1907,7 +1907,7 @@ void CStudioModelRenderer :: StudioDrawHulls( int iHitbox )
 	for( int i = 0; i < m_pStudioHeader->numbones; i++ )
 		m_bonelightvecs[i] = m_pModelInstance->m_pbones[i].VectorIRotate( -m_pModelInstance->light.normal );
 
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 
 	for( int i = 0; i < m_pStudioHeader->numhitboxes; i++ )
 	{
@@ -1938,7 +1938,7 @@ void CStudioModelRenderer :: StudioDrawHulls( int iHitbox )
 			faceColors[j] = baseColor * Q_max( lv, tr.ambientFactor );
 		}
 
-		visualizer.DrawFilledBox( corners, faceColors, alpha, std::nullopt, true );
+		pVisualizer->DrawFilledBox( corners, faceColors, alpha, std::nullopt, true );
 	}
 }
 
@@ -1973,12 +1973,12 @@ void CStudioModelRenderer :: StudioDrawAbsBBox( void )
 		faceColors[j] = baseColor * Q_max( lv, tr.ambientFactor );
 	}
 
-	CDebugVisualizer::GetInstance().DrawFilledBox( corners, faceColors, 0.5f, std::nullopt, true, CDebugVisualizer::BlendMode::Additive );
+	Renderer_GetClientAPI().GetDebugVisualizer()->DrawFilledBox( corners, faceColors, 0.5f, std::nullopt, true, IDebugVisualizer::BlendMode::Additive );
 }
 
 void CStudioModelRenderer :: StudioDrawAttachments( bool bCustomFov )
 {
-	auto &visualizer = CDebugVisualizer::GetInstance();
+	IDebugVisualizer *pVisualizer = Renderer_GetClientAPI().GetDebugVisualizer();
 	const Vector axisColor( 1.0f, 0.0f, 0.0f );    // red: attachment axes
 	const Vector originColor( 0.0f, 1.0f, 0.0f );  // green: attachment origin marker
 	const float originRadius = 2.5f;
@@ -1996,10 +1996,10 @@ void CStudioModelRenderer :: StudioDrawAttachments( bool bCustomFov )
 		for( int j = 0; j < 4 && bCustomFov; j++ )
 			StudioFormatAttachment( v[j] );
 
-		visualizer.DrawVector( v[0], v[1] - v[0], axisColor, std::nullopt, false );
-		visualizer.DrawVector( v[0], v[2] - v[0], axisColor, std::nullopt, false );
-		visualizer.DrawVector( v[0], v[3] - v[0], axisColor, std::nullopt, false );
-		visualizer.DrawSphere( v[0], originRadius, originColor, std::nullopt, false );
+		pVisualizer->DrawVector( v[0], v[1] - v[0], axisColor, std::nullopt, false );
+		pVisualizer->DrawVector( v[0], v[2] - v[0], axisColor, std::nullopt, false );
+		pVisualizer->DrawVector( v[0], v[3] - v[0], axisColor, std::nullopt, false );
+		pVisualizer->DrawSphere( v[0], originRadius, originColor, std::nullopt, false );
 	}
 }
 
@@ -2037,7 +2037,7 @@ void CStudioModelRenderer::StudioDrawBodyPartsBBox()
 		{
 			vbomesh_t *mesh = &pSubModel->meshes[j];
 			CBoundingBox meshBounds = StudioGetMeshBounds(m_pModelInstance, mesh);
-			CDebugVisualizer::GetInstance().DrawAABB(
+			Renderer_GetClientAPI().GetDebugVisualizer()->DrawAABB(
 				meshBounds.GetMins(), meshBounds.GetMaxs(),
 				Vector(0.2f, 1.0f, 0.2f), std::nullopt, true);
 		}
