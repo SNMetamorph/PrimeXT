@@ -19,6 +19,7 @@ GNU General Public License for more details.
 struct ref_params_s;
 struct mstudioevent_s;
 struct cl_entity_s;
+struct client_renderer_api_s;
 class CPostFxParameters;
 class IDebugVisualizer;
 
@@ -34,6 +35,7 @@ typedef struct renderer_client_api_s
 	void	(*StudioEvent)( const struct mstudioevent_s *event, const struct cl_entity_s *entity );
 	void	(*GetPostFxState)( CPostFxParameters *state );
 	IDebugVisualizer *(*GetDebugVisualizer)( void );
+	void	(*SetRendererAPI)( const struct client_renderer_api_s *api );
 	void	(*ImGuiManagerInitialize)( void );
 	void	(*ImGuiManagerTerminate)( void );
 	void	(*ImGuiManagerNewFrame)( void );

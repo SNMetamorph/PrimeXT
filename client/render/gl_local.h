@@ -1049,4 +1049,38 @@ void BuildGammaTable( void );
 float TextureToLinear( int c );
 int LinearToTexture( float f );
 
+//
+// renderer_api.cpp
+//
+// renderer functions exposed to the client through the client API table
+//
+bool R_IsInitialized( void );
+bool R_UseCustomRenderer( void );
+bool R_IsNormalPass( void );
+void R_SetViewParams( const ref_params_t *pparams );
+void R_SetDlightColor( CDynLight *pl, const Vector &color );
+void R_SetDlightDie( CDynLight *pl, float die );
+engine_studio_api_t *R_GetEngineStudio( void );
+int R_StudioGetBounds( cl_entity_t *e, Vector bounds[2] );
+void R_StudioPushEntityState( cl_entity_t *ent );
+void R_StudioPopEntityState( cl_entity_t *ent );
+void R_StudioModelStateToEntity( cl_entity_t *ent, const modelstate_t *state );
+void R_StudioDecalShoot( const Vector &normal, const Vector &end, const char *name, cl_entity_t *ent, int flags, modelstate_t *state );
+void R_StudioRemoveAllDecals( int entityIndex );
+void R_StudioSetBonesExternal( const cl_entity_t *ent, const Vector pos[], const Radian ang[] );
+void R_StudioAttachmentPosDir( const cl_entity_t *ent, int num, Vector *pos, Vector *dir );
+void R_StudioAttachmentPosAng( const cl_entity_t *ent, int num, Vector *pos, Vector *ang );
+void CreateDecal( const Vector &p, const Vector &n, float ang, const char *sz, int flags, int eIdx, int mIdx, bool source );
+void UTIL_CreateAurora( cl_entity_t *ent, const char *file, int attachment, float lifetime );
+void UTIL_RemoveAurora( cl_entity_t *ent );
+void R_GunSmoke( const Vector &pos, int count );
+bool R_GetPostFxEnabled( void );
+void R_SetPostFxEnabled( bool enabled );
+struct ImDrawData;
+bool R_ImGuiBackendInit( const char *glslVersion );
+void R_ImGuiBackendShutdown( void );
+void R_ImGuiBackendNewFrame( void );
+void R_ImGuiBackendRenderDrawData( struct ImDrawData *drawData );
+void R_InitClientAPI( void );
+
 #endif//GL_LOCAL_H
