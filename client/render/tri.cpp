@@ -16,6 +16,7 @@
 #include "custom_alloc.h"
 #include "com_model.h"
 #include "gl_local.h"
+#include "render_api/renderer_callbacks.h"
 
 //
 //-----------------------------------------------------
@@ -83,6 +84,9 @@ void OrthoDraw( SpriteHandle spr, int mode, float r, float g, float b, float a )
 {
 	if( !spr ) return;
 
+	int screenWidth, screenHeight;
+	Renderer_GetClientAPI().GetScreenSize( &screenWidth, &screenHeight );
+
 	const struct model_s *sprmodel = gEngfuncs.GetSpritePointer(spr);
 	gEngfuncs.pTriAPI->RenderMode(mode);
 
@@ -94,41 +98,41 @@ void OrthoDraw( SpriteHandle spr, int mode, float r, float g, float b, float a )
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 0);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(0, 0, ScreenWidth, ScreenHeight);
+		OrthoQuad(0, 0, screenWidth, screenHeight);
 		break;
 
 	case 2:
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 0);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(0, 0, ScreenWidth/2, ScreenHeight);
+		OrthoQuad(0, 0, screenWidth/2, screenHeight);
 
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 1);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(ScreenWidth/2, 0, ScreenWidth, ScreenHeight);
+		OrthoQuad(screenWidth/2, 0, screenWidth, screenHeight);
 		break;
 
 	case 4:
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 0);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(0, 0, ScreenWidth/2, ScreenHeight/2);
+		OrthoQuad(0, 0, screenWidth/2, screenHeight/2);
 
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 1);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(ScreenWidth/2, 0, ScreenWidth, ScreenHeight/2);
+		OrthoQuad(screenWidth/2, 0, screenWidth, screenHeight/2);
 
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 2);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(0, ScreenHeight/2, ScreenWidth/2, ScreenHeight);
+		OrthoQuad(0, screenHeight/2, screenWidth/2, screenHeight);
 
 		gEngfuncs.pTriAPI->SpriteTexture( (struct model_s *) sprmodel, 3);
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE ); //no culling
 		gEngfuncs.pTriAPI->Color4f( r, g, b, a );
-		OrthoQuad(ScreenWidth/2, ScreenHeight/2, ScreenWidth, ScreenHeight);
+		OrthoQuad(screenWidth/2, screenHeight/2, screenWidth, screenHeight);
 		break;
 
 	default:

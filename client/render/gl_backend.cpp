@@ -37,6 +37,7 @@ GNU General Public License for more details.
 #include "imgui_manager.h"
 #include "screenfade.h"
 #include "shake.h"
+#include "render_api/renderer_callbacks.h"
 
 /*
 ==============
@@ -292,7 +293,7 @@ bool GL_BackendStartFrame( ref_viewpass_t *rvp, RefParams params )
 	}
 
 	// keep world in actual state
-	GET_ENTITY( 0 )->curstate.messagenum = r_currentMessageNum;
+	GET_ENTITY( 0 )->curstate.messagenum = Renderer_GetClientAPI().GetCurrentMessageNum();
 
 	if (levelTime != -1.0f && r_sun_allowed->value == 1.0f)
 	{

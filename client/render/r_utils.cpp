@@ -19,9 +19,7 @@ GNU General Public License for more details.
 #include "bspfile.h"
 #include <mathlib.h>
 #include "r_efx.h"
-
-// TODO: replace with client callbacks (see renderer_callbacks.h)
-extern int r_currentMessageNum;
+#include "render_api/renderer_callbacks.h"
 
 float g_hullcolor[8][3] = 
 {
@@ -401,7 +399,7 @@ bool Mod_CheckEntityPVS( cl_entity_t *ent )
 {
 	if( !ent ) return false; // bad entity?
 
-	if( ent->curstate.messagenum != r_currentMessageNum )
+	if( ent->curstate.messagenum != Renderer_GetClientAPI().GetCurrentMessageNum() )
 		return false; // already culled by server
 
 	Vector mins = ent->curstate.origin + ent->curstate.mins;

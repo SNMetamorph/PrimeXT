@@ -40,7 +40,9 @@ list(APPEND CLDLL_SOURCES
 	"postfx_parameters.cpp"
 	"client_weapon_layer_impl.cpp"
 	"weapon_predicting_context.cpp"
+	"render_client_api.cpp"
 	"render_api/renderer_shared.cpp"
+	"render_api/renderer_callbacks.cpp"
 	"visualizer/debug_visualizer.cpp"
 )
 

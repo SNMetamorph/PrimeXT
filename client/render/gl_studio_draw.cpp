@@ -31,6 +31,7 @@ GNU General Public License for more details.
 #include "gl_world.h"
 #include "gl_cvars.h"
 #include "visualizer/debug_visualizer.h"
+#include "render_api/renderer_callbacks.h"
 
 #define LIGHT_INTERP_UPDATE	0.1f
 #define LIGHT_INTERP_FACTOR	(1.0f / LIGHT_INTERP_UPDATE)
@@ -1850,7 +1851,7 @@ void CStudioModelRenderer :: StudioClientEvents( void )
 			continue;
 
 		if( (float)pEvent[i].frame > start && (float)pEvent[i].frame <= end )
-			HUD_StudioEvent( &pEvent[i], RI->currententity );
+			Renderer_GetClientAPI().StudioEvent( &pEvent[i], RI->currententity );
 	}
 }
 
@@ -2059,7 +2060,7 @@ void CStudioModelRenderer :: StudioDrawDebug( cl_entity_t *e )
 	// ignore in thirdperson, camera view or client is died
 	if (e == GET_VIEWMODEL())
 	{
-		if( FBitSet( RI->params, RP_THIRDPERSON ) || CL_IsDead() || !UTIL_IsLocal( RI->view.entity ))
+		if( FBitSet( RI->params, RP_THIRDPERSON ) || Renderer_GetClientAPI().IsDead() || !UTIL_IsLocal( RI->view.entity ))
 			return;
 
 		if( !RP_NORMALPASS( ))
@@ -2487,7 +2488,7 @@ void CStudioModelRenderer :: RunViewModelEvents( void )
 		return;
 
 	// ignore in thirdperson, camera view or client is died
-	if( FBitSet( RI->params, RP_THIRDPERSON ) || CL_IsDead() || !UTIL_IsLocal( RI->view.entity ))
+	if( FBitSet( RI->params, RP_THIRDPERSON ) || Renderer_GetClientAPI().IsDead() || !UTIL_IsLocal( RI->view.entity ))
 		return;
 
 	if( !RP_NORMALPASS( )) return;
@@ -2502,7 +2503,7 @@ void CStudioModelRenderer :: RunViewModelEvents( void )
 	RI->currententity->curstate.renderamt = R_ComputeFxBlend( RI->currententity );
 
 	// tell the particle system about visibility
-	RI->currententity->curstate.messagenum = r_currentMessageNum;
+	RI->currententity->curstate.messagenum = Renderer_GetClientAPI().GetCurrentMessageNum();
 
 	m_iDrawModelType = DRAWSTUDIO_RUNEVENTS;
 
@@ -2544,8 +2545,10 @@ bool CStudioModelRenderer :: ComputeCustomFov( matrix4x4 &projMatrix, matrix4x4 
 	}
 
 	// calc local FOV
+	int screenWidth, screenHeight;
+	Renderer_GetClientAPI().GetScreenSize( &screenWidth, &screenHeight );
 	float fov_x = flDesiredFOV;
-	float fov_y = V_CalcFov( fov_x, ScreenWidth, ScreenHeight );
+	float fov_y = V_CalcFov( fov_x, screenWidth, screenHeight );
 
 	if( fov_x != RI->view.fov_x )
 	{
@@ -2591,14 +2594,14 @@ void CStudioModelRenderer :: DrawViewModel( void )
 		return;
 
 	// ignore in thirdperson, camera view or client is died
-	if( FBitSet( RI->params, RP_THIRDPERSON ) || CL_IsDead() || !UTIL_IsLocal( RI->view.entity ))
+	if( FBitSet( RI->params, RP_THIRDPERSON ) || Renderer_GetClientAPI().IsDead() || !UTIL_IsLocal( RI->view.entity ))
 		return;
 
 	if( !RP_NORMALPASS( ) )
 		return;
 
 	// tell the particle system about visibility
-	view->curstate.messagenum = r_currentMessageNum;
+	view->curstate.messagenum = Renderer_GetClientAPI().GetCurrentMessageNum();
 
 	// hack the depth range to prevent view model from poking into walls
 	GL_DepthRange( gldepthmin, gldepthmin + 0.3f * ( gldepthmax - gldepthmin ));
@@ -2617,7 +2620,7 @@ void CStudioModelRenderer :: DrawViewModel( void )
 	bool bCustom = ComputeCustomFov( projMatrix, worldViewProjMatrix );
 
 	// prevent ugly blinking when weapon is changed
-	view->model = MODEL_HANDLE( gHUD.m_iViewModelIndex );
+	view->model = MODEL_HANDLE( Renderer_GetClientAPI().GetViewModelIndex() );
 
 	// copy viewhands modelindx into weaponmodel
 	if( view->index > 0 )
