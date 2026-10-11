@@ -25,7 +25,7 @@
 #include "usercmd.h"
 #include "entity_state.h"
 #include "cdll_exp.h"
-#include "r_studioint.h"
+#include "triangleapi.h"
 #include "mobility_int.h"
 #include "imgui_manager.h"
 #include "meshdesc_factory.h"
@@ -42,7 +42,6 @@ int g_iXashEngineBuildNumber;
 cl_enginefunc_t gEngfuncs;
 mobile_engfuncs_t gMobileAPI;
 render_api_t gRenderfuncs;
-engine_studio_api_t *g_pEngineStudio;
 static std::unique_ptr<CGameEventManager> g_pEventManager;
 static std::unique_ptr<CWeaponPredictingContext> g_pWeaponPredicting;
 CHud gHUD;
@@ -176,7 +175,7 @@ so the HUD can reinitialize itself.
 extern "C" int DLLEXPORT HUD_VidInit( void )
 {
 	gHUD.VidInit();
-	R_VidInit();
+	RendererAPI().VidInit();
 	g_ImGuiManager.VidInitialize();
 	return 1;
 }
@@ -195,16 +194,16 @@ void DLLEXPORT HUD_Init( void )
 	InitInput();
 	gHUD.Init();
 
-	if (R_IsInitialized())
-		GL_Init();
+	if (RendererAPI().IsInitialized())
+		RendererAPI().Init();
 }
 
 void DLLEXPORT HUD_Shutdown( void )
 {
 	ShutdownInput();
 
-	if (R_IsInitialized())
-		GL_Shutdown();
+	if (RendererAPI().IsInitialized())
+		RendererAPI().Shutdown();
 
 	if (g_pEventManager) {
 		g_pEventManager.reset();
@@ -428,16 +427,30 @@ void CL_NewMap()
 }
 
 /*
-=========================
-HUD_GetStudioModelInterface
+========================
+HUD_DrawNormalTriangles
 
-Called by the engine to set up studio model rendering interface
-=========================
+Non-transparent triangles-- add them here
+========================
 */
-extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_studio_interface_s **ppinterface, engine_studio_api_t *pstudio )
+void DLLEXPORT HUD_DrawNormalTriangles( void )
 {
-	g_pEngineStudio = pstudio;
-	return R_InitStudioInterface( version, ppinterface, pstudio );
+	// dummy code to prevent removing these functions by compiler optimizations
+	gEngfuncs.pTriAPI->Begin(TRI_POLYGON);
+	gEngfuncs.pTriAPI->End();
+}
+
+/*
+========================
+HUD_DrawTransparentTriangles
+
+Render any triangles with transparent rendermode needs here
+========================
+*/
+void DLLEXPORT HUD_DrawTransparentTriangles( void )
+{
+	gEngfuncs.pTriAPI->Begin(TRI_POLYGON);
+	gEngfuncs.pTriAPI->End();
 }
 
 cldll_func_t cldll_func = 

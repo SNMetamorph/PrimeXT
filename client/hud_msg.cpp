@@ -316,7 +316,7 @@ int CHud :: MsgFunc_Particle( const char *pszName, int iSize, void *pbuf )
 
 	COM_DefaultExtension( sz, ".aur" );
 
-	UTIL_CreateAurora( GET_ENTITY( entindex ), sz, attachment );
+	RendererAPI().CreateAurora( GET_ENTITY( entindex ), sz, attachment, 0.0f );
 
 	END_READ();
 	
@@ -328,7 +328,7 @@ int CHud :: MsgFunc_KillPart( const char *pszName, int iSize, void *pbuf )
 	BEGIN_READ( pszName, pbuf, iSize );
 	int entindex = READ_SHORT();
 
-	UTIL_RemoveAurora( GET_ENTITY( entindex ));
+	RendererAPI().RemoveAurora( GET_ENTITY( entindex ));
 
 	END_READ();
 	
@@ -341,12 +341,12 @@ int CHud :: MsgFunc_KillDecals( const char *pszName, int iSize, void *pbuf )
 
 	int entityIndex = READ_SHORT();
 
-	if( R_IsInitialized())
-		R_StudioRemoveAllDecals( entityIndex );
+	if( RendererAPI().IsInitialized())
+		RendererAPI().StudioRemoveAllDecals( entityIndex );
 
 	cl_entity_t *ent = gEngfuncs.GetEntityByIndex( entityIndex );
 
-	if( R_IsInitialized() && ent->model && ent->model->type == mod_brush )
+	if( RendererAPI().IsInitialized() && ent->model && ent->model->type == mod_brush )
 	{
 		REMOVE_BSP_DECALS( ent->model );
 	}
@@ -375,7 +375,7 @@ int CHud::MsgFunc_CustomDecal(const char *pszName, int iSize, void *pbuf)
 	int flags = READ_BYTE();
 	float angle = READ_ANGLE();
 
-	CreateDecal(pos, normal, angle, name, flags, entityIndex, modelIndex);
+	RendererAPI().CreateDecal(pos, normal, angle, name, flags, entityIndex, modelIndex, true);
 
 	return 1;
 }
@@ -427,12 +427,12 @@ int CHud :: MsgFunc_StudioDecal( const char *pszName, int iSize, void *pbuf )
 		return 1;
 	}
 
-	R_StudioPushEntityState(ent);
-	R_StudioModelStateToEntity(ent, &state);
+	RendererAPI().StudioPushEntityState(ent);
+	RendererAPI().StudioModelStateToEntity(ent, &state);
 
 	// restore model in case decalmessage was delivered early than delta-update
 	if (!ent->model && modelIndex != 0)
-		ent->model = g_pEngineStudio->GetModelByIndex(modelIndex);
+		ent->model = RendererAPI().GetEngineStudio()->GetModelByIndex(modelIndex);
 
 	if (cacheID)
 	{
@@ -447,8 +447,8 @@ int CHud :: MsgFunc_StudioDecal( const char *pszName, int iSize, void *pbuf )
 	if (!ent->model || ent->model->type != mod_studio)
 		return 1;
 
-	R_StudioDecalShoot(vecNormal, vecEnd, name, ent, flags, &state);
-	R_StudioPopEntityState(ent);
+	RendererAPI().StudioDecalShoot(vecNormal, vecEnd, name, ent, flags, &state);
+	RendererAPI().StudioPopEntityState(ent);
 
 	return 1;
 }
@@ -480,7 +480,7 @@ int CHud :: MsgFunc_SetupBones( const char *pszName, int iSize, void *pbuf )
 		return 1;
 	}
 
-	R_StudioSetBonesExternal(ent, pos, ang);
+	RendererAPI().StudioSetBonesExternal(ent, pos, ang);
 	return 1;
 }
 
@@ -498,7 +498,7 @@ int CHud :: MsgFunc_RainData( const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pszName, pbuf, iSize );
 
-	if( R_IsInitialized())
+	if( RendererAPI().IsInitialized())
 	{
 		rain_params_t params;
 
@@ -511,7 +511,7 @@ int CHud :: MsgFunc_RainData( const char *pszName, int iSize, void *pbuf )
 		params.weatherMode = READ_SHORT();
 		params.globalHeight = READ_COORD();
 
-		R_SetupRain( params );
+		RendererAPI().SetupRain( params );
 	}
 
 	END_READ();	
@@ -523,7 +523,7 @@ int CHud :: MsgFunc_MusicFade( const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pszName, pbuf, iSize );
 
-	if( R_IsInitialized())
+	if( RendererAPI().IsInitialized())
 		MUSIC_FADE_VOLUME( (float)READ_SHORT() / 100.0f );
 
 	END_READ();

@@ -1032,6 +1032,7 @@ bool Mod_CheckEntityLeafPVS( const Vector &absmin, const Vector &absmax, struct 
 bool Mod_CheckTempEntityPVS( struct tempent_s *pTemp );
 int Mod_GetType( int modelIndex );
 void Mod_GetFrames( int modelIndex, int &numFrames );
+int R_GetModelFrameCount( int modelIndex );
 mleaf_t *GetVisCache( mleaf_t *lastleaf, mleaf_t *leaf, byte *pvs );
 void SetDLightVis( struct mworldlight_s *wl, int leafnum );
 void MergeDLightVis( struct mworldlight_s *wl, int leafnum );
@@ -1070,8 +1071,8 @@ void R_StudioRemoveAllDecals( int entityIndex );
 void R_StudioSetBonesExternal( const cl_entity_t *ent, const Vector pos[], const Radian ang[] );
 void R_StudioAttachmentPosDir( const cl_entity_t *ent, int num, Vector *pos, Vector *dir );
 void R_StudioAttachmentPosAng( const cl_entity_t *ent, int num, Vector *pos, Vector *ang );
-void CreateDecal( const Vector &p, const Vector &n, float ang, const char *sz, int flags, int eIdx, int mIdx, bool source );
-void UTIL_CreateAurora( cl_entity_t *ent, const char *file, int attachment, float lifetime );
+void CreateDecal( const Vector &p, const Vector &n, float ang, const char *sz, int flags = 0, int eIdx = 0, int mIdx = 0, bool source = true );
+void UTIL_CreateAurora( cl_entity_t *ent, const char *file, int attachment, float lifetime = 0.0f );
 void UTIL_RemoveAurora( cl_entity_t *ent );
 void R_GunSmoke( const Vector &pos, int count );
 bool R_GetPostFxEnabled( void );

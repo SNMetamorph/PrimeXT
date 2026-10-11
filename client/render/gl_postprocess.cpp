@@ -12,7 +12,6 @@
 #include "gl_cvars.h"
 #include "gl_debug.h"
 #include "render_api/renderer_callbacks.h"
-#include "render_api/renderer_public.h"
 
 static CBasePostEffects	post;
 void V_RenderPostEffect(word hProgram);

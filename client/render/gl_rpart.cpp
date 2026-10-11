@@ -24,7 +24,6 @@ GNU General Public License for more details.
 #include "event_api.h"
 #include "triangleapi.h"
 #include "gl_sprite.h"
-#include "render_api/renderer_public.h"
 
 CQuakePartSystem	g_pParticles;
 

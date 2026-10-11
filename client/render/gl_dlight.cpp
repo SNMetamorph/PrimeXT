@@ -22,7 +22,6 @@ GNU General Public License for more details.
 #include "gl_world.h"
 #include "gl_grass.h"
 #include "gl_cvars.h"
-#include "render_api/renderer_public.h"
 
 /*
 =============================================================================

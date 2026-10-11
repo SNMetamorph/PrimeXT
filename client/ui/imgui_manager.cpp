@@ -22,7 +22,7 @@ void CImGuiManager::Initialize()
     ApplyStyles();
     SetupKeyboardMapping();
     SetupCursorMapping();
-    R_ImGuiBackendInit(nullptr);
+    RendererAPI().ImGuiBackendInit(nullptr);
     m_WindowSystem.Initialize();
 }
 
@@ -34,20 +34,20 @@ void CImGuiManager::VidInitialize()
 void CImGuiManager::Terminate()
 {
     m_WindowSystem.Terminate();
-    R_ImGuiBackendShutdown();
+    RendererAPI().ImGuiBackendShutdown();
 }
 
 void CImGuiManager::NewFrame()
 {
     CheckVguiApiPresence();
-    R_ImGuiBackendNewFrame();
+    RendererAPI().ImGuiBackendNewFrame();
     UpdateMouseState();
     UpdateKeyModifiers();
     UpdateTextInputState();
     ImGui::NewFrame();
     m_WindowSystem.NewFrame();
     ImGui::Render();
-    R_ImGuiBackendRenderDrawData(ImGui::GetDrawData());
+    RendererAPI().ImGuiBackendRenderDrawData(ImGui::GetDrawData());
 }
 
 /*

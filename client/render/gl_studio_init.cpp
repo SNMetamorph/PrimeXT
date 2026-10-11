@@ -29,7 +29,6 @@ GNU General Public License for more details.
 #include "gl_shader.h"
 #include "render_api/debug_visualizer.h"
 #include "gl_world.h"
-#include "render_api/renderer_public.h"
 #include "render_api/renderer_callbacks.h"
 #include <cmath>
 #include <vector>
@@ -42,12 +41,10 @@ engine_studio_api_t IEngineStudio;
 CStudioModelRenderer g_StudioRenderer;
 
 //================================================================================================
-//
-//	R_InitStudioInterface
-//
-//	Called by the client on HUD_GetStudioModelInterface, copies engine studio interface
+//			HUD_GetStudioModelInterface
+//	Export this function for the engine to use the studio renderer class to render objects.
 //================================================================================================
-int R_InitStudioInterface( int version, struct r_studio_interface_s **ppinterface, struct engine_studio_api_s *pstudio )
+extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_studio_interface_s **ppinterface, struct engine_studio_api_s *pstudio )
 {
 	if( version != STUDIO_INTERFACE_VERSION )
 		return 0;
