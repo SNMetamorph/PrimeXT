@@ -20,6 +20,7 @@ GNU General Public License for more details.
 #include "imgui_manager.h"
 #include "visualizer/debug_visualizer.h"
 #include "render_api/renderer_callbacks.h"
+#include "render_api/renderer_public.h"
 
 static void RenderClient_GetScreenSize( int *width, int *height )
 {
@@ -102,6 +103,7 @@ void RenderClientAPI_Init( void )
 	api.StudioEvent = RenderClient_StudioEvent;
 	api.GetPostFxState = RenderClient_GetPostFxState;
 	api.GetDebugVisualizer = RenderClient_GetDebugVisualizer;
+	api.SetRendererAPI = Renderer_PublishAPI;
 	api.ImGuiManagerInitialize = RenderClient_ImGuiManagerInitialize;
 	api.ImGuiManagerTerminate = RenderClient_ImGuiManagerTerminate;
 	api.ImGuiManagerNewFrame = RenderClient_ImGuiManagerNewFrame;

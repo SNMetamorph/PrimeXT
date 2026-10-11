@@ -1190,6 +1190,9 @@ extern "C" int DLLEXPORT HUD_GetRenderInterface( int version, render_api_t *rend
 	// fill engine callbacks
 	memcpy( callback, &gRenderInterface, iImportSize );
 
+	// publish the renderer API for the client code
+	R_InitClientAPI();
+
 	// get pointer to movevars
 	tr.movevars = gEngfuncs.pEventAPI->EV_GetMovevars();
 
