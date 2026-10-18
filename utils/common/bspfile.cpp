@@ -18,6 +18,7 @@
 #include "scriplib.h"
 #include "file_system.h"
 #include "stringlib.h"
+#include "bsp_extdata.h"
 
 #if XASH_WIN32
 #include <io.h>
@@ -37,6 +38,27 @@ byte		*g_dvislightdata;
 
 int		g_lightdatasize;
 byte		*g_dlightdata;
+
+std::vector<uint8_t> g_primextdata;
+
+void SetPrimeXTChunk(uint32_t type, uint32_t version, const uint8_t *data, size_t size)
+{
+	std::vector<BspExtData::ChunkView> chunks;
+	if (!g_primextdata.empty() && !BspExtData::Parse(g_primextdata.data(), g_primextdata.size(), chunks))
+		COM_FatalError("Cannot update unsupported or malformed PrimeXT extension container\n");
+
+	for (auto it = chunks.begin(); it != chunks.end(); )
+	{
+		if (it->type == type) it = chunks.erase(it);
+		else ++it;
+	}
+	if (data && size)
+		chunks.push_back({type, version, 0, data, size});
+	std::vector<uint8_t> result;
+	if (!chunks.empty() && !BspExtData::Serialize(chunks, result))
+		COM_FatalError("PrimeXT extension container exceeds BSP size limit\n");
+	g_primextdata.swap(result);
+}
 
 int		g_deluxdatasize;
 byte		*g_ddeluxdata;
@@ -361,6 +383,9 @@ void LoadBSPFile( const char *filename )
 	// load the file header
 	header = (dheader_t *)COM_LoadFile( filename, &filesize );
 	if( !header ) COM_FatalError( "couldn't load: %s\n", filename );
+	if (filesize < sizeof(dheader_t))
+		COM_FatalError("Truncated BSP header: %s\n", filename);
+	g_primextdata.clear();
 
 	if( header->version != BSPVERSION )
 		COM_FatalError( "%s is version %i, not %i\n", filename, header->version, BSPVERSION );
@@ -386,12 +411,22 @@ void LoadBSPFile( const char *filename )
 
 	dextrahdr_t *extrahdr = (dextrahdr_t *)((byte *)header + sizeof( dheader_t ));
 
-	if( extrahdr->id == IDEXTRAHEADER )
+	if( filesize >= sizeof(dheader_t) + sizeof(dextrahdr_t) && extrahdr->id == IDEXTRAHEADER )
 	{
 		if( extrahdr->version != EXTRA_VERSION )
 			COM_FatalError( "BSP is extra version %i, not %i", extrahdr->version, EXTRA_VERSION );
 
 		g_found_extradata = true;
+
+		const dlump_t &extension = extrahdr->lumps[LUMP_EXTDATA_PRIMEXT];
+		if (extension.filelen < 0 || extension.fileofs < 0
+			|| !BspExtData::Contains(filesize, extension.fileofs, extension.filelen))
+			COM_FatalError("Invalid PrimeXT extension lump in %s\n", filename);
+		if (extension.filelen)
+		{
+			const uint8_t *data = reinterpret_cast<const uint8_t *>(header) + extension.fileofs;
+			g_primextdata.assign(data, data + extension.filelen);
+		}
 
 		// g-cont. copy the extra lumps
 		g_normaldatasize = CopyExtraLump( LUMP_VERTNORMALS, g_dnormaldata, 1, header );
@@ -424,7 +459,9 @@ static void AddExtraLump( int lumpnum, void *data, int len, dextrahdr_t *header 
 	dlump_t* lump = &header->lumps[lumpnum];
 	lump->fileofs = lseek( wadfile, 0, SEEK_CUR );
 	lump->filelen = len;
-	SafeWrite( wadfile, data, (len + 3) & ~3 );
+	if (len) SafeWrite(wadfile, data, len);
+	const uint32_t padding = 0;
+	if (len & 3) SafeWrite(wadfile, &padding, 4 - (len & 3));
 }
 
 void AddLumpClipnodes( int lumpnum )
@@ -505,12 +542,14 @@ void WriteBSPFile( const char *filename )
 	AddExtraLump( LUMP_VERTEX_LIGHT, g_dvlightdata,   g_vlightdatasize,                           extrahdr );
 	AddExtraLump( LUMP_SURFACE_LIGHT,g_dflightdata,   g_flightdatasize,                           extrahdr );
 	AddExtraLump( LUMP_VISLIGHTDATA, g_dvislightdata, g_vislightdatasize,                         extrahdr );
+	AddExtraLump( LUMP_EXTDATA_PRIMEXT, g_primextdata.data(), int(g_primextdata.size()), extrahdr );
 
 	lseek( wadfile, 0, SEEK_SET );
 	SafeWrite( wadfile, header, sizeof( dheader_t ));
 	SafeWrite( wadfile, extrahdr, sizeof( dextrahdr_t ));
 
-	close( wadfile );	
+	close( wadfile );
+	g_primextdata.clear();
 
 	if( g_dvislightdata ) Mem_Free( g_dvislightdata );
 	if( g_dlightdata ) Mem_Free( g_dlightdata );
