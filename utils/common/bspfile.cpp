@@ -446,22 +446,27 @@ void LoadBSPFile( const char *filename )
 
 //============================================================================
 
+static void WriteBspLump(dlump_t &lump, void *data, int len)
+{
+	const int64_t position = lseek(wadfile, 0, SEEK_CUR);
+	if (position < 0 || len < 0 || position + ((int64_t(len) + 3) & ~int64_t(3)) > INT32_MAX)
+		COM_FatalError("BSP lump exceeds signed 32-bit file size limit\n");
+	lump.fileofs = int32_t(position);
+	lump.filelen = len;
+	if (len) SafeWrite(wadfile, data, len);
+	// Padding belongs to the file, not the input allocation.
+	uint32_t padding = 0;
+	if (len & 3) SafeWrite(wadfile, &padding, 4 - (len & 3));
+}
+
 void AddLump( int lumpnum, void *data, int len )
 {
-	dlump_t *lump = &header->lumps[lumpnum];
-	lump->fileofs = lseek( wadfile, 0, SEEK_CUR );
-	lump->filelen = len;
-	SafeWrite( wadfile, data, (len + 3) & ~3 );
+	WriteBspLump(header->lumps[lumpnum], data, len);
 }
 
 static void AddExtraLump( int lumpnum, void *data, int len, dextrahdr_t *header )
 {
-	dlump_t* lump = &header->lumps[lumpnum];
-	lump->fileofs = lseek( wadfile, 0, SEEK_CUR );
-	lump->filelen = len;
-	if (len) SafeWrite(wadfile, data, len);
-	const uint32_t padding = 0;
-	if (len & 3) SafeWrite(wadfile, &padding, 4 - (len & 3));
+	WriteBspLump(header->lumps[lumpnum], data, len);
 }
 
 void AddLumpClipnodes( int lumpnum )

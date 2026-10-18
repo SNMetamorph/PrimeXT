@@ -8,10 +8,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace BspExtData
 {
+static_assert(sizeof(float) == sizeof(uint32_t) && std::numeric_limits<float>::is_iec559,
+	"RGB16F encoding requires IEEE 754 binary32 floats");
+
 constexpr uint32_t FourCC(char a, char b, char c, char d)
 {
 	return uint32_t(a) | (uint32_t(b) << 8) | (uint32_t(c) << 16) | (uint32_t(d) << 24);
@@ -59,7 +63,7 @@ struct ChunkView
 inline bool Parse(const uint8_t *data, size_t size, std::vector<ChunkView> &chunks)
 {
 	chunks.clear();
-	if (size < HeaderSize || Read32(data) != Magic || Read32(data + 4) != Version
+	if (!data || size < HeaderSize || size > INT32_MAX || Read32(data) != Magic || Read32(data + 4) != Version
 		|| Read32(data + 8) != HeaderSize || Read32(data + 12) != EntrySize
 		|| Read32(data + 16) != HeaderSize)
 		return false;
@@ -89,30 +93,36 @@ inline bool Serialize(const std::vector<ChunkView> &chunks, std::vector<uint8_t>
 	// BSP offsets and lump lengths are signed 32-bit, even on 64-bit hosts.
 	uint64_t size = HeaderSize + uint64_t(chunks.size()) * EntrySize;
 	for (const ChunkView &chunk : chunks)
+	{
+		if (chunk.size > INT32_MAX || (chunk.size && !chunk.data)) return false;
 		size += (uint64_t(chunk.size) + 3) & ~uint64_t(3);
+		if (size > INT32_MAX) return false;
+	}
 	if (size > INT32_MAX)
 		return false;
-	out.assign(size_t(size), 0);
-	Write32(out.data(), Magic);
-	Write32(out.data() + 4, Version);
-	Write32(out.data() + 8, HeaderSize);
-	Write32(out.data() + 12, EntrySize);
-	Write32(out.data() + 16, HeaderSize);
-	Write32(out.data() + 20, uint32_t(chunks.size()));
+	// Build separately: chunk views may refer to the previous contents of out.
+	std::vector<uint8_t> bytes(size_t(size), 0);
+	Write32(bytes.data(), Magic);
+	Write32(bytes.data() + 4, Version);
+	Write32(bytes.data() + 8, HeaderSize);
+	Write32(bytes.data() + 12, EntrySize);
+	Write32(bytes.data() + 16, HeaderSize);
+	Write32(bytes.data() + 20, uint32_t(chunks.size()));
 	size_t offset = HeaderSize + chunks.size() * EntrySize;
 	for (size_t i = 0; i < chunks.size(); ++i)
 	{
 		const ChunkView &chunk = chunks[i];
-		uint8_t *entry = out.data() + HeaderSize + i * EntrySize;
+		uint8_t *entry = bytes.data() + HeaderSize + i * EntrySize;
 		Write32(entry, chunk.type);
 		Write32(entry + 4, chunk.version);
 		Write32(entry + 8, uint32_t(offset));
 		Write32(entry + 12, uint32_t(chunk.size));
 		Write32(entry + 16, chunk.flags);
 		if (chunk.size)
-			std::memcpy(out.data() + offset, chunk.data, chunk.size);
+			std::memcpy(bytes.data() + offset, chunk.data, chunk.size);
 		offset += (chunk.size + 3) & ~size_t(3);
 	}
+	out.swap(bytes);
 	return true;
 }
 
@@ -184,8 +194,8 @@ struct HdrView
 inline bool ParseHdr(const ChunkView &chunk, HdrView &result)
 {
 	result = {};
-	if (chunk.type != HdrLightmaps || chunk.version != HdrVersion || chunk.flags != 0
-		|| chunk.size < HdrHeaderSize || Read32(chunk.data) != FormatRGB16F
+	if (!chunk.data || chunk.type != HdrLightmaps || chunk.version != HdrVersion || chunk.flags != 0
+		|| chunk.size < HdrHeaderSize || chunk.size > INT32_MAX || Read32(chunk.data) != FormatRGB16F
 		|| Read32(chunk.data + 8) != HdrHeaderSize || Read32(chunk.data + 12) != HdrFaceSize)
 		return false;
 	HdrView view;
