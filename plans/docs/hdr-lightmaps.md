@@ -95,6 +95,20 @@ chunk round-trips, truncated/overlapping ranges and malformed HDR payloads.
 Build/run commands are in the file. Project builds still require the toolchain
 and vcpkg setup described in `AGENTS.md`.
 
+An asset-independent compiler integration test is also available:
+
+```text
+python tests/hdr_lightmap_integration.py --tools build/RelWithDebInfo/primext/devkit
+```
+
+It generates a sealed room, brush submodel and WAD in a temporary directory,
+then runs pxcsg, pxbsp, pxvis and pxrad. It checks HDR values above one, retained
+styles that round to RGB8 black, unchanged BSP versions, RGB8 equivalence with an
+LDR-only rebake, preservation through `-onlyents`/`-onlylights`/pxvis, unknown
+chunk round-trips, and removal of stale HDR on an LDR rebake. The fixture and
+per-command logs are retained at the path printed by the script. This does not
+exercise the GPU rendering path; that still needs an engine/OpenGL session.
+
 For an end-to-end check, compile the same map with and without `pxrad -hdr`.
 Include a bright colored light, a very dim switched lightstyle, a brush model,
 normal-mapped surfaces, decals, and a studio surface-lightmapped model. Check:
