@@ -73,6 +73,9 @@ values beyond 65504 saturate to the largest finite binary16 value.
 - `pxvis` and `pxcsg -onlyents` preserve the extension lump.
 - Geometry rebuilding discards geometry-dependent extension data.
 - Running pxrad replaces `HLMP` with `-hdr`, or removes it without `-hdr`.
+- `pxrad -onlylights` preserves existing HDR along with the existing lightmaps;
+  combining it with `-hdr` is an error. The separate Paranoia 1 compiler build
+  does not support `-hdr`, since it assigns different meanings to lightstyles.
 - LDR gamma/tonemap options affect the fallback, not HDR radiance (except gamma
   defines the conversion of the legacy minlight setting).
 - Old renderers continue reading the standard lighting lump. Old tools that do
