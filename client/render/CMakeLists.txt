@@ -6,7 +6,7 @@ include(CompilerRuntime)
 check_include_file("tgmath.h" HAVE_TGMATH_H)
 
 # renderer source files
-file(GLOB RENDERER_SOURCES "*.cpp")
+file(GLOB RENDERER_SOURCES CONFIGURE_DEPENDS "*.cpp")
 
 add_library(${PROJECT_NAME} STATIC ${RENDERER_SOURCES})
 add_dependencies(${PROJECT_NAME} build_info)

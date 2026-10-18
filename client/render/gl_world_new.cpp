@@ -839,6 +839,8 @@ static word Mod_ShaderSceneForward( msurface_t *s )
 	else
 	{
 		// process lightstyles
+		if (R_HdrLightmapSamples(s))
+			GL_AddShaderDirective(options, "HDR_LIGHTMAP");
 		for( int i = 0; i < MAXLIGHTMAPS && s->styles[i] != LS_NONE; i++ )
 		{
 			if (!R_UseSkyLightstyle(s->styles[i]))
@@ -2077,6 +2079,8 @@ static void Mod_LoadWorld( model_t *mod, const byte *buf )
 			Mod_LoadVertexLighting( buf, &extrahdr->lumps[LUMP_VERTEX_LIGHT] );
 			Mod_LoadSurfaceLighting( buf, &extrahdr->lumps[LUMP_SURFACE_LIGHT] );
 			Mod_LoadVisLightData( buf, &extrahdr->lumps[LUMP_VISLIGHTDATA] );
+			if (extrahdr->lumps[LUMP_EXTDATA_PRIMEXT].filelen)
+				Mod_LoadHdrLightmaps(mod);
 		}
 		else if( extrahdr->version == EXTRA_VERSION_OLD )
 		{
@@ -2154,6 +2158,11 @@ static void Mod_LoadWorld( model_t *mod, const byte *buf )
 
 static void Mod_FreeWorld( model_t *mod )
 {
+	if (world->hdrLightSamples) Mem_Free(world->hdrLightSamples);
+	if (world->hdrFirstSample) Mem_Free(world->hdrFirstSample);
+	world->hdrLightSamples = nullptr;
+	world->hdrFirstSample = nullptr;
+	world->hdrLightmaps = false;
 	Mod_FreeCubemaps();
 
 	// destroy VBO & VAO

@@ -159,6 +159,11 @@ typedef struct
 	color24		*deluxedata;
 	byte		*shadowdata;
 
+	// Owned by the client renderer; engine model/surface layouts stay unchanged.
+	uint16_t	*hdrLightSamples;
+	uint32_t	*hdrFirstSample; // one entry per BSP face, UINT32_MAX for unlit faces
+	bool		hdrLightmaps; // current atlas representation, synchronized with gl_hdr
+
 	lightzbuffer_t	*shadowzbuffers;
 
 	// single buffer for all the models
@@ -180,5 +185,8 @@ typedef struct
 } gl_world_t;
 
 extern gl_world_t	*world;
+
+const uint16_t *R_HdrLightmapSamples(const msurface_t *surf);
+void Mod_LoadHdrLightmaps(model_t *mod);
 
 #endif//GL_WORLD_H

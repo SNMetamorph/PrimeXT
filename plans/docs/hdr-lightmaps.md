@@ -82,3 +82,33 @@ values beyond 65504 saturate to the largest finite binary16 value.
   not preserve this extra lump can discard HDR; the LDR fallback remains usable.
 - HDR textures use RGB16F, without a shadowmap/alpha channel. Deluxemaps keep
   their existing encoding. Realtime shadows use separate shadow textures.
+- Switching `gl_hdr` rebuilds color atlas storage and invalidates BSP/studio
+  uploads and shader variants without changing atlas coordinates. Studio slots
+  in a float atlas still receive normalized RGB8 values and use the legacy
+  gamma/clamping shaders. There is no second resident copy of the GPU atlases.
+
+## Verification
+
+`tests/bsp_extdata_test.cpp` is a standalone C++17 test executable. It checks
+binary16 rounding (including every finite nonnegative half value), unknown
+chunk round-trips, truncated/overlapping ranges and malformed HDR payloads.
+Build/run commands are in the file. Project builds still require the toolchain
+and vcpkg setup described in `AGENTS.md`.
+
+For an end-to-end check, compile the same map with and without `pxrad -hdr`.
+Include a bright colored light, a very dim switched lightstyle, a brush model,
+normal-mapped surfaces, decals, and a studio surface-lightmapped model. Check:
+
+1. An old renderer loads the HDR BSP using its LDR fallback.
+2. `gl_hdr 1` retains bright-light color/detail and responds to exposure; no
+   gamma is applied twice. `gl_hdr 0` uses the original LDR lighting.
+3. Toggle HDR in both directions, including loading the map with HDR disabled;
+   restart the map and video mode. Atlas coordinates and studio lighting stay
+   valid, and brush decals use the same range as their surfaces.
+4. Switched styles retain their indices after reduction, including styles that
+   are black after RGB8 rounding but nonzero in binary16.
+5. Run pxvis and pxcsg `-onlyents` after baking: the extension bytes survive.
+   Rebake without `-hdr`: `HLMP` is removed. `-onlylights` preserves it.
+6. Corrupt an HDR chunk offset, version, dimensions or sample: the client logs
+   a warning and uses LDR. A valid unrelated chunk is skipped and preserved by
+   tools when the lightmap chunk is replaced.

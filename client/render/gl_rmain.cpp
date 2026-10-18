@@ -1032,6 +1032,7 @@ int HUD_RenderFrame( const struct ref_viewpass_s *rvp )
 
 	RefParams refParams = RP_NONE;
 	ref_viewpass_t defVP = *rvp;
+	GL_UpdateHdrRendering();
 	bool hdr_rendering = CVAR_TO_BOOL(gl_hdr);
 	bool multisampling = CVAR_GET_FLOAT("gl_msaa") > 0.0f;
 
