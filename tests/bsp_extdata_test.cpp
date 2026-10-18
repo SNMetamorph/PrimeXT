@@ -2,6 +2,9 @@
 // Run in a developer prompt:
 //   cl /std:c++17 /EHsc tests\bsp_extdata_test.cpp /Fe:bsp_extdata_test.exe
 //   bsp_extdata_test.exe
+#ifdef NDEBUG
+#error Build format tests with assertions enabled.
+#endif
 #include "../common/bsp_extdata.h"
 #include <cassert>
 #include <cmath>
@@ -52,6 +55,8 @@ static void TestContainer()
 	std::vector<uint8_t> rewritten;
 	assert(Serialize(parsed, rewritten));
 	assert(bytes == rewritten); // unknown chunk is losslessly preserved
+	assert(Serialize(parsed, bytes)); // also safe when the output owns the views
+	assert(bytes == rewritten);
 	for (size_t length = 0; length < 51; ++length)
 		assert(!Parse(bytes.data(), length, parsed));
 	Write32(bytes.data() + HeaderSize + 8, HeaderSize); // overlaps directory
@@ -60,6 +65,13 @@ static void TestContainer()
 	assert(!Parse(bytes.data(), bytes.size(), parsed));
 	Write32(bytes.data() + 20, UINT32_MAX); // huge directory
 	assert(!Parse(bytes.data(), bytes.size(), parsed));
+	assert(!Parse(nullptr, size_t(INT32_MAX) + 1, parsed));
+	assert(!Parse(nullptr, HeaderSize, parsed));
+	input[0].size = size_t(INT32_MAX) + 1;
+	assert(!Serialize(input, rewritten));
+	input[0].size = 1;
+	input[0].data = nullptr;
+	assert(!Serialize(input, rewritten));
 }
 
 static std::vector<uint8_t> MakeHdr()
@@ -103,6 +115,45 @@ static void TestHdr()
 	Write32(bytes.data() + HdrHeaderSize + 4, UINT32_MAX);
 	Write32(bytes.data() + HdrHeaderSize + 8, UINT32_MAX);
 	assert(!ParseHdr(chunk, view)); // overflowing dimensions
+	bytes = MakeHdr();
+	chunk.data = bytes.data();
+	chunk.version = HdrVersion + 1;
+	assert(!ParseHdr(chunk, view));
+	chunk.version = HdrVersion;
+	chunk.data = nullptr;
+	assert(!ParseHdr(chunk, view));
+}
+
+static void TestEmptyAndDimFaces()
+{
+	const size_t sampleOffset = HdrHeaderSize + 2 * HdrFaceSize;
+	std::vector<uint8_t> bytes(sampleOffset + 6, 0);
+	Write32(bytes.data(), FormatRGB16F);
+	Write32(bytes.data() + 4, 2);
+	Write32(bytes.data() + 8, HdrHeaderSize);
+	Write32(bytes.data() + 12, HdrFaceSize);
+	Write32(bytes.data() + 16, uint32_t(sampleOffset));
+	Write32(bytes.data() + 20, 1);
+	uint8_t *empty = bytes.data() + HdrHeaderSize;
+	Write32(empty, NoSamples);
+	Write32(empty + 12, UINT32_MAX); // lightofs = -1
+	std::memset(empty + 16, 255, 4);
+	uint8_t *lit = empty + HdrFaceSize;
+	Write32(lit + 4, 1);
+	Write32(lit + 8, 1);
+	Write32(lit + 12, 3); // HDR sample indices are independent of RGB8 offsets
+	std::memset(lit + 17, 255, 3);
+	Write16(bytes.data() + sampleOffset, 1); // smallest subnormal, not RGB8 black
+	ChunkView chunk = {HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size()};
+	HdrView view;
+	assert(ParseHdr(chunk, view));
+	assert(view.Face(0).firstSample == NoSamples);
+	assert(view.Face(1).firstSample == 0);
+	Write32(lit, 1); // gap in the packed sample array
+	assert(!ParseHdr(chunk, view));
+	Write32(lit, 0);
+	Write32(empty + 4, 1); // unlit entry must not declare dimensions
+	assert(!ParseHdr(chunk, view));
 }
 
 int main()
@@ -110,4 +161,5 @@ int main()
 	TestBinary16();
 	TestContainer();
 	TestHdr();
+	TestEmptyAndDimFaces();
 }
