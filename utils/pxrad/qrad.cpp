@@ -11,6 +11,7 @@
 // qrad.c
 
 #include "qrad.h"
+#include "bsp_extdata.h"
 #include "app_info.h"
 #include "crashhandler.h"
 #include "build_info.h"
@@ -59,6 +60,7 @@ vec_t		g_gamma = DEFAULT_GAMMA;
 vec3_t		g_reflectivity[MAX_MAP_TEXTURES];
 vec_t		g_texgamma = DEFAULT_TEXREFLECTGAMMA;
 bool		g_hdrcompresslog = false;
+bool		g_hdr = false;
 bool		g_tonemap = false;
 bool		g_accurate_trans = false;
 bool		g_fastsky = false;
@@ -2736,6 +2738,7 @@ void RadWorld( void )
 #ifndef HLRAD_PARANOIA_BUMP
 	ReduceLightmap();
 #endif
+	WriteHdrLightmaps();
 
 	FreeFaceLights();
 
@@ -2776,6 +2779,7 @@ static void PrintRadSettings( void )
 	Msg( "developer             [ %7d ] [ %7d ]\n", GetDeveloperLevel(), DEFAULT_DEVELOPER );
 	Msg( "fast rad              [ %7s ] [ %7s ]\n", g_fastmode ? "on" : "off", DEFAULT_FASTMODE ? "on" : "off" );
 	Msg( "extra rad             [ %7s ] [ %7s ]\n", g_extra ? "on" : "off", DEFAULT_EXTRAMODE ? "on" : "off" );
+	Msg( "HDR BSP lightmaps     [ %7s ] [     off ]\n", g_hdr ? "on" : "off" );
 	Msg( "bounces               [ %7d ] [ %7d ]\n", g_numbounce, DEFAULT_BOUNCE );
 	Q_snprintf( buf1, sizeof( buf1 ), "%3.3f", g_smoothvalue );
 	Q_snprintf( buf2, sizeof( buf2 ), "%3.3f", DEFAULT_SMOOTHVALUE );
@@ -2841,6 +2845,7 @@ static void PrintRadUsage( void )
 	Msg( "    -scale #.#     : global light scaling factor. default is %f\n", DEFAULT_GLOBAL_SCALE );
 	Msg( "    -texgamma #.#  : texture gamma. default is %f\n", DEFAULT_TEXREFLECTGAMMA );
 	Msg( "    -hdrcompresslog: compress hdr lightmap to ldr using logarithmic profile\n" );
+	Msg( "    -hdr           : add linear RGB16F BSP lightmaps (keeps LDR fallback)\n" );
 	Msg( "    -tonemap       : apply tonemapping\n" );
 	Msg( "    -accurate_trans: accurate radiosity patch transfers calculation\n" );
 	Msg( "    -fastsky       : less sky samples for outdoors\n" );
@@ -2954,6 +2959,10 @@ int main( int argc, char **argv )
 		{
 			g_texgamma = (float)atof( argv[i+1] );
 			i++;
+		}
+		else if( !Q_strcmp( argv[i], "-hdr" ))
+		{
+			g_hdr = true;
 		}
 		else if( !Q_strcmp( argv[i], "-hdrcompresslog" ))
 		{
@@ -3131,6 +3140,13 @@ int main( int argc, char **argv )
 		exit(1);
 	}
 
+	if (g_hdr && g_onlylights)
+		COM_FatalError("-hdr cannot be combined with -onlylights (no lightmaps are baked)\n");
+#ifdef HLRAD_PARANOIA_BUMP
+	if (g_hdr)
+		COM_FatalError("-hdr is not supported by the Paranoia 1 bump-lightmap format\n");
+#endif
+
 	start = I_FloatTime ();
 
 	Sys_InitLogAppend( va( "%s.log", source ));
@@ -3170,6 +3186,11 @@ int main( int argc, char **argv )
 	COM_DefaultExtension( source, ".bsp" );
 
 	LoadBSPFile( source );
+
+	// A full rebake invalidates old HDR, including when -hdr is omitted.
+	// -onlylights preserves the existing lightmaps and their extension data.
+	if (!g_onlylights)
+		SetPrimeXTChunk(BspExtData::HdrLightmaps, BspExtData::HdrVersion, nullptr, 0);
 
 	if( g_nummodels <= 0 )
 		COM_FatalError( "map %s without any models\n", source );

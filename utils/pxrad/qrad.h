@@ -420,6 +420,7 @@ extern vec_t	g_blur;
 extern size_t	g_compatibility_mode;
 
 extern bool		g_hdrcompresslog;
+extern bool		g_hdr;
 extern bool		g_tonemap;
 extern bool		g_accurate_trans;
 extern bool		g_fastsky;
@@ -501,6 +502,7 @@ void GetPhongNormal( int facenum, const vec3_t spot, vec3_t phongnormal );
 void GetPhongNormal2( int facenum, const vec3_t spot, vec3_t phongnormal );
 void FreeFaceLights( void );
 void ReduceLightmap( void );
+void WriteHdrLightmaps();
 void LoadEnvSkyTextures( void );
 void FreeEnvSkyTextures( void );
 void GetEnvSkyColor( const vec3_t dir, vec3_t color );
