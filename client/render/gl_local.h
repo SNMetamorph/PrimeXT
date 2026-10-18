@@ -149,6 +149,7 @@ inline RefParams operator|(RefParams a, RefParams b)
 #define CLEARVISBIT( vis, b )( void )	((b) >= 0 ? (byte)((vis)[(b) >> 3] &= ~(1 << ((b) & 7))) : (byte)false )
 
 #define TF_LIGHTMAP		(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_HAS_ALPHA)
+#define TF_HDR_LIGHTMAP	(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_ARB_FLOAT|TF_ARB_16BIT)
 #define TF_DELUXMAP		(TF_NOMIPMAP|TF_NORMALMAP|TF_ATLAS_PAGE)
 #define TF_IMAGE		(TF_NOMIPMAP|TF_CLAMP)
 #define TF_SCREEN		(TF_NOMIPMAP|TF_CLAMP)
@@ -822,6 +823,7 @@ void GL_FreeDrawbuffer(gl_drawbuffer_t *fbo);
 void R_UpdateSurfaceParams( msurface_t *surf );
 void R_UpdateSurfaceParams( struct mstudiosurface_t *surf );
 void GL_BeginBuildingLightmaps( void );
+bool GL_UpdateLightmapMode();
 void GL_AllocLightmapForFace( msurface_t *surf );
 bool GL_AllocLightmapForFace( struct mstudiosurface_t *surf );
 void GL_EndBuildingLightmaps( bool lightmap, bool deluxmap );
@@ -875,6 +877,7 @@ void R_Clear( int bitMask, bool skyPortalRendered = false );
 //
 void R_NewMap( void );
 void R_VidInit( void );
+void GL_UpdateHdrRendering();
 void CL_InitMaterials( void );
 matdesc_t *CL_FindMaterial( const char *name );
 void R_LoadLandscapes( const char *filename );

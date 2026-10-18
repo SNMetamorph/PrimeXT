@@ -842,6 +842,22 @@ void GL_VidInitTempScreenFBO(void)
 	GL_BindDrawbuffer(NULL);
 }
 
+void GL_UpdateHdrRendering()
+{
+	if (!g_fRenderInitialized || !CVAR_TO_BOOL(cv_renderer) || glState.width <= 0 || glState.height <= 0
+		|| !FBitSet(gl_hdr->flags, FCVAR_CHANGED))
+		return;
+
+	// gl_hdr is a saved setting, not a latched cvar. A map may have been loaded
+	// with HDR disabled, so its first HDR frame also needs screen-copy/FBO targets.
+	if (CVAR_TO_BOOL(gl_hdr))
+		GL_VidInitTempScreenFBO();
+	InitPostTextures();
+	GL_BindDrawbuffer(NULL);
+	ClearBits(gl_hdr->flags, FCVAR_CHANGED);
+	tr.params_changed = true;
+}
+
 /*
 =================
 R_LightToTexGamma
@@ -923,6 +939,7 @@ void R_VidInit( void )
 	if (CVAR_TO_BOOL(gl_hdr)) {
 		GL_VidInitTempScreenFBO();
 	}
+	ClearBits(gl_hdr->flags, FCVAR_CHANGED);
 }
 
 /*

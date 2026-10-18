@@ -23,6 +23,8 @@ GNU General Public License for more details.
 #include <stringlib.h>
 #include "gl_shader.h"
 #include "gl_world.h"
+#include "gl_cvars.h"
+#include "gl_studio.h"
 
 /*
 =============================================================================
@@ -104,10 +106,18 @@ static void LM_UploadPages( bool lightmap, bool deluxmap )
 		if( lightmap && !lms->lightmap.Initialized() )
 		{
 			Q_snprintf( lmName, sizeof( lmName ), "*diffuse%i", i );
-			lms->lightmap = CREATE_TEXTURE( lmName, GL_BLOCK_SIZE, GL_BLOCK_SIZE, NULL, TF_LIGHTMAP ); 
+			const int flags = world->hdrLightmaps ? TF_HDR_LIGHTMAP : TF_LIGHTMAP;
+			lms->lightmap = CREATE_TEXTURE( lmName, GL_BLOCK_SIZE, GL_BLOCK_SIZE, NULL, flags );
 
 			// also loading dummy blackpixel
 			GL_Bind( GL_TEXTURE0, lms->lightmap );
+			if (world->hdrLightmaps)
+			{
+				// Request the exact internal format, as with the HDR cubemap path.
+				// Alpha/shadowmap data is not consumed by the lighting shaders.
+				pglTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, GL_BLOCK_SIZE, GL_BLOCK_SIZE,
+					0, GL_RGB, GL_FLOAT, nullptr);
+			}
 			pglTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, lightBuf );
 		}
 
@@ -242,6 +252,27 @@ void GL_EndBuildingLightmaps( bool lightmap, bool deluxmap )
 	LM_UploadPages( lightmap, deluxmap );
 }
 
+bool GL_UpdateLightmapMode()
+{
+	const bool hdr = world->hdrLightSamples && CVAR_TO_BOOL(gl_hdr);
+	if (world->hdrLightmaps == hdr || !worldmodel)
+		return false;
+
+	world->hdrLightmaps = hdr;
+	// Preserve atlas placement and deluxe pages; only the color representation
+	// changes. Both BSP and studio surfaces must refill their existing slots.
+	for (int i = 0; i < MAX_LIGHTMAPS && tr.lightmaps[i].state != LM_FREE; ++i)
+	{
+		FREE_TEXTURE(tr.lightmaps[i].lightmap);
+		tr.lightmaps[i].lightmap = TextureHandle::Null();
+	}
+	LM_UploadPages(worldmodel->lightdata != nullptr, false);
+	for (int i = 0; i < worldmodel->numsurfaces; ++i)
+		SetBits(worldmodel->surfaces[i].flags, SURF_LM_UPDATE);
+	R_StudioClearLightCache();
+	return true;
+}
+
 /*
 =================
 R_BuildLightMapForStyle
@@ -275,7 +306,7 @@ static void R_BuildLightMapForStyle( msurface_t *surf, byte *dest, int style )
 
 	// jump to specified style
 	lm = surf->samples + size * style;
-	sm = esrf->shadows + size * style;
+	sm = esrf->shadows ? esrf->shadows + size * style : nullptr;
 
 	// put into texture format
 	stride = (smax * 4) - (smax << 2);
@@ -325,7 +356,7 @@ static void R_BuildLightMapForStyle( mstudiosurface_t *surf, byte *dest, int sty
 
 	// jump to specified style
 	lm = surf->samples + size * style;
-	sm = surf->shadows + size * style;
+	sm = surf->shadows ? surf->shadows + size * style : nullptr;
 
 	// put into texture format
 	stride = (smax * 4) - (smax << 2);
@@ -470,13 +501,30 @@ static void R_UpdateLightMap( msurface_t *surf )
 	if( surf->samples != NULL && FBitSet( surf->flags, SURF_LM_UPDATE ))
 	{
 		GL_Bind( GL_TEXTURE0, tr.lightmaps[esrf->lightmaptexturenum].lightmap );
+		const uint16_t *hdr = R_HdrLightmapSamples(surf);
+		GLint unpackAlignment = 1;
+		if (hdr)
+		{
+			pglGetIntegerv(GL_UNPACK_ALIGNMENT, &unpackAlignment);
+			pglPixelStorei(GL_UNPACK_ALIGNMENT, 2); // RGB16F rows may not be 4-byte aligned
+		}
 
 		// write lightmaps into page
 		for( map = 0; map < MAXLIGHTMAPS && surf->styles[map] != LS_NONE; map++ )
 		{
-			R_BuildLightMapForStyle( surf, buf, map );
-			pglTexSubImage2D( GL_TEXTURE_2D, 0, esrf->light_s[map], esrf->light_t[map], smax, tmax, GL_RGBA, GL_UNSIGNED_BYTE, buf );
+			if (hdr)
+			{
+				const uint16_t *samples = hdr + size_t(map) * smax * tmax * 3;
+				pglTexSubImage2D(GL_TEXTURE_2D, 0, esrf->light_s[map], esrf->light_t[map],
+					smax, tmax, GL_RGB, GL_HALF_FLOAT_ARB, samples);
+			}
+			else
+			{
+				R_BuildLightMapForStyle( surf, buf, map );
+				pglTexSubImage2D( GL_TEXTURE_2D, 0, esrf->light_s[map], esrf->light_t[map], smax, tmax, GL_RGBA, GL_UNSIGNED_BYTE, buf );
+			}
 		}
+		if (hdr) pglPixelStorei(GL_UNPACK_ALIGNMENT, unpackAlignment);
 	}
 
 	ClearBits( surf->flags, SURF_LM_UPDATE );

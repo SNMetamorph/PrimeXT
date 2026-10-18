@@ -80,9 +80,11 @@ void CBasePostEffects :: InitScreencopyFramebuffer()
 	tr.screen_color = CREATE_TEXTURE( "*screencolor", glState.width, glState.height, NULL, tex_flags);
 	tr.screen_depth = CREATE_TEXTURE( "*screendepth", glState.width, glState.height, NULL, TF_DEPTHBUFFER ); 
 
+	GL_FreeDrawbuffer(tr.screencopy_fbo);
+	tr.screencopy_fbo = nullptr;
+
 	if (hdr_rendering)
 	{
-		GL_FreeDrawbuffer(tr.screencopy_fbo);
 		tr.screencopy_fbo = GL_AllocDrawbuffer("*screencopy_fbo", glState.width, glState.height, 1);
 		GL_AttachColorTextureToFBO(tr.screencopy_fbo, tr.screen_color, 0);
 		GL_AttachDepthTextureToFBO(tr.screencopy_fbo, tr.screen_depth, 0);

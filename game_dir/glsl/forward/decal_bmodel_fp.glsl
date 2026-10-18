@@ -130,9 +130,14 @@ void main( void )
 	ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE0 ) || defined( APPLY_STYLE1 ) || defined( APPLY_STYLE2 ) || defined( APPLY_STYLE3 )
-	// convert values back to normal range and clamp it (should be only for LDR-lightmaps)
+	// Decals use the same radiance range as the underlying BSP surface.
+#if defined( HDR_LIGHTMAP )
+	lighting.diffuse *= LIGHTMAP_SHIFT;
+	lighting.specular *= LIGHTMAP_SHIFT;
+#else
 	lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
 	lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
+#endif
 #endif
 
 #if !defined( APPLY_COLORBLEND )
