@@ -85,11 +85,16 @@ vec3 chromemap2D( sampler2D tex, vec2 screenCoord, vec3 N, float aberration )
 	return screenmap;
 }
 
+#if defined( HDR_LIGHTMAP )
+uniform float u_HdrLightmapScale;
+#endif
+
 vec4 lightmap2D(sampler2D tex, const vec2 uv, float lightmapGamma)
 {
 	vec4 sample = texture(tex, uv);
 #if defined( HDR_LIGHTMAP )
-	return sample; // RGB16F is already linear; filter before any tone mapping
+	// Restore in shader float precision, not in the range-limited RGB16F atlas.
+	return vec4(sample.rgb * u_HdrLightmapScale, sample.a);
 #else
 	return vec4(pow(sample.rgb, vec3(1.0 / lightmapGamma)), sample.a);
 #endif

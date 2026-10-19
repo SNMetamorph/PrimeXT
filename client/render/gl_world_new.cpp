@@ -2163,6 +2163,7 @@ static void Mod_FreeWorld( model_t *mod )
 	world->hdrLightSamples = nullptr;
 	world->hdrFirstSample = nullptr;
 	world->hdrLightmaps = false;
+	world->hdrLightmapScale = 1.0f;
 	Mod_FreeCubemaps();
 
 	// destroy VBO & VAO
@@ -2806,6 +2807,9 @@ void R_SetSurfaceUniforms( word hProgram, msurface_t *surface, bool force )
 			break;
 		case UT_LIGHTGAMMA:
 			u->SetValue(tr.light_gamma);
+			break;
+		case UT_HDRLIGHTMAPSCALE:
+			u->SetValue(world->hdrLightmapScale);
 			break;
 		case UT_LIGHTDIR:
 			if( pl )

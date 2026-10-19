@@ -93,8 +93,10 @@ static bool Mod_ReadHdrLightmaps(const uint8_t *data, size_t size, size_t ldrSiz
 		world->hdrFirstSample[i] = hdr.Face(i).firstSample;
 	for (size_t i = 0; i < size_t(hdr.sampleCount) * 3; ++i)
 		world->hdrLightSamples[i] = Read16(hdr.samples + i * 2);
+	world->hdrLightmapScale = hdr.decodeScale;
 	world->hdrLightmaps = CVAR_TO_BOOL(gl_hdr);
-	ALERT(at_aiconsole, "Loaded %u HDR lightmap samples (RGB16F)\n", hdr.sampleCount);
+	ALERT(at_aiconsole, "Loaded %u HDR lightmap samples (RGB16F, decode scale %g)\n",
+		hdr.sampleCount, hdr.decodeScale);
 	return true;
 }
 

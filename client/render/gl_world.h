@@ -162,6 +162,7 @@ typedef struct
 	// Owned by the client renderer; engine model/surface layouts stay unchanged.
 	uint16_t	*hdrLightSamples;
 	uint32_t	*hdrFirstSample; // one entry per BSP face, UINT32_MAX for unlit faces
+	float		hdrLightmapScale; // restore the unscaled linear value after texture filtering
 	bool		hdrLightmaps; // current atlas representation, synchronized with gl_hdr
 
 	lightzbuffer_t	*shadowzbuffers;

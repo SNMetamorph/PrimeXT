@@ -68,7 +68,8 @@ def make_map(path, wad):
     text += brush((-32, -32, 0), (0, 0, 32)) + "}\n"
     text += '{\n"classname" "info_player_start"\n"origin" "64 64 32"\n}\n'
     text += '{\n"classname" "light"\n"origin" "0 0 96"\n'
-    text += '"_light" "255 96 32 1000000"\n}\n'
+    # Produce samples near 100k, above the unscaled binary16 ceiling.
+    text += '"_light" "255 96 32 10000000"\n}\n'
     text += '{\n"classname" "light"\n"origin" "64 64 96"\n'
     text += '"_light" "0 255 0 1"\n"style" "32"\n"targetname" "dim_light"\n}\n'
     path.write_text(text, encoding="ascii")
@@ -112,11 +113,13 @@ def verify_hdr(bsp):
     check(struct.unpack_from("<i", bsp)[0] == 30, "Standard BSP version was changed")
     check(struct.unpack_from("<4si", bsp, 124) == (b"XASH", 4), "XASH extra header was changed")
     version, flags, data = chunks(bsp)[b"HLMP"]
-    check((version, flags) == (1, 0), "Unexpected HDR chunk version")
+    check((version, flags) == (2, 0), "Unexpected HDR chunk version")
     fmt, face_count, table, entry_size, samples, sample_count = struct.unpack_from("<6I", data)
+    decode_scale = struct.unpack_from("<f", data, 24)[0]
+    check(decode_scale == 4, "Expected premultiplication by 0.25 and decoding by 4")
     faces = lump(bsp, 7)
     ldr = lump(bsp, 8)
-    check(fmt == 1 and table == 24 and entry_size == 24, "Invalid HDR header")
+    check(fmt == 1 and table == 28 and entry_size == 24, "Invalid HDR header")
     check(face_count == len(faces) // 20, "BSP/HDR face counts differ")
     check(samples + sample_count * 6 == len(data), "HDR sample array size mismatch")
     next_sample = 0
@@ -143,9 +146,11 @@ def verify_hdr(bsp):
                 retained_dim_style = True
         next_sample += count
     check(next_sample == sample_count and sample_count > 0, "No HDR lighting was baked")
-    values = [value[0] for value in struct.iter_unpack("<e", data[samples:])]
+    stored_values = [value[0] for value in struct.iter_unpack("<e", data[samples:])]
+    values = [value * decode_scale for value in stored_values]
     check(all(math.isfinite(value) and value >= 0 for value in values), "Nonfinite or negative radiance")
-    check(max(values) > 1, "Radiance was clamped to LDR")
+    check(max(stored_values) < 65504, "Fixture unexpectedly saturated binary16 storage")
+    check(100000 < max(values) < 110000, "Scaled samples did not preserve radiance near 100k")
     check(32 in style_ids, "Switched lightstyle was lost")
     check(retained_dim_style, "Fixture did not retain any HDR style that rounded to RGB8 black")
     check(len(lump(bsp, 14)) // 64 > 1, "Fixture must include a brush submodel")
