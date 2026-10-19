@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -26,11 +27,15 @@ constexpr uint32_t Version = 1;
 constexpr uint32_t HeaderSize = 24;
 constexpr uint32_t EntrySize = 24;
 constexpr uint32_t HdrLightmaps = FourCC('H', 'L', 'M', 'P');
-constexpr uint32_t HdrVersion = 1;
-constexpr uint32_t HdrHeaderSize = 24;
+constexpr uint32_t HdrLegacyVersion = 1;
+constexpr uint32_t HdrLegacyHeaderSize = 24;
+constexpr uint32_t HdrVersion = 2;
+constexpr uint32_t HdrHeaderSize = 28;
 constexpr uint32_t HdrFaceSize = 24;
 constexpr uint32_t FormatRGB16F = 1;
 constexpr uint32_t NoSamples = UINT32_MAX;
+constexpr float HdrStorageScale = 0.25f;
+constexpr float HdrDecodeScale = 1.0f / HdrStorageScale;
 
 // Byte-wise IO avoids host endianness, alignment and struct packing dependencies.
 inline uint32_t Read32(const uint8_t *p)
@@ -42,6 +47,21 @@ inline void Write32(uint8_t *p, uint32_t value)
 {
 	for (unsigned i = 0; i < 4; ++i)
 		p[i] = uint8_t(value >> (8 * i));
+}
+
+inline float ReadFloat(const uint8_t *p)
+{
+	const uint32_t bits = Read32(p);
+	float value;
+	std::memcpy(&value, &bits, sizeof(value));
+	return value;
+}
+
+inline void WriteFloat(uint8_t *p, float value)
+{
+	uint32_t bits;
+	std::memcpy(&bits, &value, sizeof(bits));
+	Write32(p, bits);
 }
 
 inline bool Contains(size_t size, size_t offset, size_t length)
@@ -179,6 +199,7 @@ struct HdrView
 	const uint8_t *samples = nullptr;
 	uint32_t faceCount = 0;
 	uint32_t sampleCount = 0;
+	float decodeScale = 1.0f; // version 1 stores unscaled samples
 
 	HdrFace Face(uint32_t index) const
 	{
@@ -194,21 +215,28 @@ struct HdrView
 inline bool ParseHdr(const ChunkView &chunk, HdrView &result)
 {
 	result = {};
-	if (!chunk.data || chunk.type != HdrLightmaps || chunk.version != HdrVersion || chunk.flags != 0
-		|| chunk.size < HdrHeaderSize || chunk.size > INT32_MAX || Read32(chunk.data) != FormatRGB16F
-		|| Read32(chunk.data + 8) != HdrHeaderSize || Read32(chunk.data + 12) != HdrFaceSize)
+	const uint32_t headerSize = chunk.version == HdrVersion ? HdrHeaderSize
+		: chunk.version == HdrLegacyVersion ? HdrLegacyHeaderSize : 0;
+	if (!chunk.data || !headerSize || chunk.type != HdrLightmaps || chunk.flags != 0
+		|| chunk.size < headerSize || chunk.size > INT32_MAX || Read32(chunk.data) != FormatRGB16F
+		|| Read32(chunk.data + 8) != headerSize || Read32(chunk.data + 12) != HdrFaceSize)
 		return false;
 	HdrView view;
+	if (chunk.version == HdrVersion)
+		view.decodeScale = ReadFloat(chunk.data + HdrLegacyHeaderSize);
+	if (!(view.decodeScale > 0.0f) || !std::isfinite(view.decodeScale)
+		|| !std::isfinite(view.decodeScale * 65504.0f))
+		return false;
 	view.faceCount = Read32(chunk.data + 4);
 	view.sampleCount = Read32(chunk.data + 20);
 	const size_t sampleOffset = Read32(chunk.data + 16);
-	if (view.faceCount > (chunk.size - HdrHeaderSize) / HdrFaceSize
-		|| sampleOffset != HdrHeaderSize + size_t(view.faceCount) * HdrFaceSize
+	if (view.faceCount > (chunk.size - headerSize) / HdrFaceSize
+		|| sampleOffset != headerSize + size_t(view.faceCount) * HdrFaceSize
 		|| !Contains(chunk.size, sampleOffset, 0)
 		|| view.sampleCount != (chunk.size - sampleOffset) / 6
 		|| (chunk.size - sampleOffset) % 6)
 		return false;
-	view.faces = chunk.data + HdrHeaderSize;
+	view.faces = chunk.data + headerSize;
 	view.samples = chunk.data + sampleOffset;
 	uint64_t nextSample = 0;
 	for (uint32_t i = 0; i < view.faceCount; ++i)

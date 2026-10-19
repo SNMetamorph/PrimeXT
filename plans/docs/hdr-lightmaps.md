@@ -32,16 +32,22 @@ are skipped by readers. Utilities preserve their bytes, version and flags when
 updating other chunks. Unknown container versions can be copied unchanged but
 cannot be edited by an older writer.
 
-## `HLMP`, version 1
+## `HLMP`, versions 1 and 2
 
-The 24-byte header contains six uint32 fields:
+Both versions begin with six uint32 fields:
 
 1. Sample format: 1 = RGB16F (three little-endian IEEE 754 binary16 components).
 2. BSP face count.
-3. Face table offset, relative to this chunk (24).
+3. Face table offset, relative to this chunk (24 in version 1, 28 in version 2).
 4. Face entry size (24).
 5. Sample array offset, relative to this chunk.
 6. Number of RGB samples across all faces and styles.
+
+Version 2 appends a little-endian binary32 **decode scale** at byte offset 24.
+It must be positive and finite, and must not overflow binary32 when multiplied
+by 65504. The header is 28 bytes. Version 1 has a 24-byte header and an implicit
+decode scale of 1; readers support both versions. Older readers that only support
+version 1 fall back to the standard RGB8 lighting when encountering version 2.
 
 One 24-byte entry per BSP face, in BSP face order:
 
@@ -60,13 +66,23 @@ dimensions. The sample array follows the face table; unused trailing padding
 is not part of the chunk. The binding includes offsets, dimensions and styles
 so incompatible face data causes an LDR fallback rather than incorrect reads.
 
-Radiance is stored after lighting scale/minlight, before output gamma, tonemap,
-log compression and the LDR upper bound. Its units match the linear values
-recovered by the existing LDR shader before lightstyle multiplication. HDR
+Before storage scaling, radiance is taken after lighting scale/minlight, before
+output gamma, tonemap, log compression and the LDR upper bound. Its units match
+the linear values recovered by the existing LDR shader before lightstyle multiplication. HDR
 rendering keeps the existing lightstyle scale (including `1/128`) but removes
 the final clamp to one. Minlight is converted from the legacy gamma-encoded
-byte domain to these linear units. RGB16F conversion uses round-to-nearest-even;
-values beyond 65504 saturate to the largest finite binary16 value.
+byte domain to these linear units.
+
+The writer emits version 2 and premultiplies RGB by **0.25** before binary16
+conversion, recording a decode scale of **4**. After hardware texture filtering,
+the BSP/decal shader restores the original linear values in binary32 precision.
+The RGB16F atlas itself remains scaled, extending the reconstructed range from
+0–65504 to **0–262016** without changing scene brightness or the LDR fallback.
+RGB16F conversion uses round-to-nearest-even and saturates at the stored value
+65504 (262016 after decoding). Relative precision is retained for normal half
+values, while the smallest representable unscaled positive value becomes
+2^-22 instead of 2^-24. This storage convention does not introduce lux units or
+change light intensity parsing, legacy lightstyle normalization or exposure.
 
 ## Lifecycle and compatibility
 
@@ -90,8 +106,9 @@ values beyond 65504 saturate to the largest finite binary16 value.
 ## Verification
 
 `tests/bsp_extdata_test.cpp` is a standalone C++17 test executable. It checks
-binary16 rounding (including every finite nonnegative half value), unknown
-chunk round-trips, truncated/overlapping ranges and malformed HDR payloads.
+binary16 rounding (including every finite nonnegative half value), values near
+100k and the scaled upper bound, legacy version-1 decoding, invalid scales,
+unknown chunk round-trips, truncated/overlapping ranges and malformed HDR payloads.
 Build/run commands are in the file. Project builds still require the toolchain
 and vcpkg setup described in `AGENTS.md`.
 
@@ -102,7 +119,8 @@ python tests/hdr_lightmap_integration.py --tools build/RelWithDebInfo/primext/de
 ```
 
 It generates a sealed room, brush submodel and WAD in a temporary directory,
-then runs pxcsg, pxbsp, pxvis and pxrad. It checks HDR values above one, retained
+then runs pxcsg, pxbsp, pxvis and pxrad. It checks reconstructed HDR values near
+100k without binary16 saturation, decode-scale metadata, retained
 styles that round to RGB8 black, unchanged BSP versions, RGB8 equivalence with an
 LDR-only rebake, preservation through `-onlyents`/`-onlylights`/pxvis, unknown
 chunk round-trips, and removal of stale HDR on an LDR rebake. The fixture and

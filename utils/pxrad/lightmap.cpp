@@ -57,6 +57,7 @@ void WriteHdrLightmaps()
 	Write32(data.data() + 12, HdrFaceSize);
 	Write32(data.data() + 16, uint32_t(sampleOffset));
 	Write32(data.data() + 20, uint32_t(componentCount / 3));
+	WriteFloat(data.data() + HdrLegacyHeaderSize, HdrDecodeScale);
 	size_t nextComponent = 0;
 	for (int i = 0; i < g_numfaces; ++i)
 	{
@@ -4510,7 +4511,8 @@ void FinalLightFace( int facenum, int threadnum )
 				for (int channel = 0; channel < 3; ++channel)
 				{
 					const float linear = Q_max(lb[channel] * g_scale, hdrMinlight);
-					g_hdrfaces[facenum].components[offset + channel] = BspExtData::EncodeLight(linear);
+					g_hdrfaces[facenum].components[offset + channel] =
+						BspExtData::EncodeLight(linear * BspExtData::HdrStorageScale);
 				}
 			}
 			ApplyLightPostprocess( lb, minlight );

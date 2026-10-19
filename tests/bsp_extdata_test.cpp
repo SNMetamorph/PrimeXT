@@ -12,6 +12,14 @@
 
 using namespace BspExtData;
 
+static float DecodeHalf(uint16_t h)
+{
+	const int exponent = (h >> 10) & 31;
+	const int mantissa = h & 1023;
+	return exponent ? std::ldexp(float(1024 + mantissa), exponent - 25)
+		: std::ldexp(float(mantissa), -24);
+}
+
 static void TestBinary16()
 {
 	assert(EncodeLight(0.0f) == 0);
@@ -32,11 +40,7 @@ static void TestBinary16()
 	// Exhaust all nonnegative finite half values using an independent decoder.
 	for (unsigned h = 0; h <= 0x7bff; ++h)
 	{
-		const int exponent = (h >> 10) & 31;
-		const int mantissa = h & 1023;
-		const float value = exponent ? std::ldexp(float(1024 + mantissa), exponent - 25)
-			: std::ldexp(float(mantissa), -24);
-		assert(EncodeLight(value) == h);
+		assert(EncodeLight(DecodeHalf(uint16_t(h))) == h);
 	}
 }
 
@@ -74,24 +78,28 @@ static void TestContainer()
 	assert(!Serialize(input, rewritten));
 }
 
-static std::vector<uint8_t> MakeHdr()
+static std::vector<uint8_t> MakeHdr(uint32_t version = HdrVersion)
 {
 	// One face, two styles, one luxel each. HDR exceeds one in both styles.
-	std::vector<uint8_t> bytes(HdrHeaderSize + HdrFaceSize + 12, 0);
+	const uint32_t headerSize = version == HdrLegacyVersion ? HdrLegacyHeaderSize : HdrHeaderSize;
+	const float storageScale = version == HdrLegacyVersion ? 1.0f : HdrStorageScale;
+	std::vector<uint8_t> bytes(headerSize + HdrFaceSize + 12, 0);
 	Write32(bytes.data(), FormatRGB16F);
 	Write32(bytes.data() + 4, 1);
-	Write32(bytes.data() + 8, HdrHeaderSize);
+	Write32(bytes.data() + 8, headerSize);
 	Write32(bytes.data() + 12, HdrFaceSize);
-	Write32(bytes.data() + 16, HdrHeaderSize + HdrFaceSize);
+	Write32(bytes.data() + 16, headerSize + HdrFaceSize);
 	Write32(bytes.data() + 20, 2);
-	uint8_t *face = bytes.data() + HdrHeaderSize;
+	if (version == HdrVersion)
+		WriteFloat(bytes.data() + HdrLegacyHeaderSize, HdrDecodeScale);
+	uint8_t *face = bytes.data() + headerSize;
 	Write32(face + 4, 1);
 	Write32(face + 8, 1);
 	face[16] = 0;
 	face[17] = 32;
 	face[18] = face[19] = 255;
 	for (size_t i = 0; i < 6; ++i)
-		Write16(bytes.data() + HdrHeaderSize + HdrFaceSize + 2 * i, EncodeLight(float(i + 1)));
+		Write16(bytes.data() + headerSize + HdrFaceSize + 2 * i, EncodeLight(float(i + 1) * storageScale));
 	return bytes;
 }
 
@@ -102,6 +110,7 @@ static void TestHdr()
 	HdrView view;
 	assert(ParseHdr(chunk, view));
 	assert(view.faceCount == 1 && view.sampleCount == 2);
+	assert(view.decodeScale == HdrDecodeScale);
 	assert(view.Face(0).styles[1] == 32);
 	for (size_t length = 0; length < bytes.size(); ++length)
 	{
@@ -111,7 +120,7 @@ static void TestHdr()
 	chunk.size = bytes.size();
 	Write16(bytes.data() + bytes.size() - 2, 0x7c00); // infinity
 	assert(!ParseHdr(chunk, view));
-	Write16(bytes.data() + bytes.size() - 2, EncodeLight(6));
+	Write16(bytes.data() + bytes.size() - 2, EncodeLight(6 * HdrStorageScale));
 	Write32(bytes.data() + HdrHeaderSize + 4, UINT32_MAX);
 	Write32(bytes.data() + HdrHeaderSize + 8, UINT32_MAX);
 	assert(!ParseHdr(chunk, view)); // overflowing dimensions
@@ -134,6 +143,7 @@ static void TestEmptyAndDimFaces()
 	Write32(bytes.data() + 12, HdrFaceSize);
 	Write32(bytes.data() + 16, uint32_t(sampleOffset));
 	Write32(bytes.data() + 20, 1);
+	WriteFloat(bytes.data() + HdrLegacyHeaderSize, HdrDecodeScale);
 	uint8_t *empty = bytes.data() + HdrHeaderSize;
 	Write32(empty, NoSamples);
 	Write32(empty + 12, UINT32_MAX); // lightofs = -1
@@ -156,10 +166,43 @@ static void TestEmptyAndDimFaces()
 	assert(!ParseHdr(chunk, view));
 }
 
+static void TestHdrStorageScale()
+{
+	auto legacy = MakeHdr(HdrLegacyVersion);
+	HdrView view;
+	assert(ParseHdr({HdrLightmaps, HdrLegacyVersion, 0, legacy.data(), legacy.size()}, view));
+	assert(view.decodeScale == 1.0f);
+	assert(DecodeHalf(Read16(view.samples)) == 1.0f);
+
+	auto bytes = MakeHdr();
+	ChunkView chunk = {HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size()};
+	const size_t sampleOffset = Read32(bytes.data() + 16);
+	for (float value : {100000.0f, 200000.0f, 262016.0f})
+	{
+		Write16(bytes.data() + sampleOffset, EncodeLight(value * HdrStorageScale));
+		assert(ParseHdr(chunk, view));
+		const float restored = DecodeHalf(Read16(view.samples)) * view.decodeScale;
+		assert(restored > 65504.0f);
+		assert(std::fabs(restored - value) <= value * 0.0005f);
+	}
+	Write16(bytes.data() + sampleOffset, EncodeLight(300000.0f * HdrStorageScale));
+	assert(ParseHdr(chunk, view));
+	assert(DecodeHalf(Read16(view.samples)) * view.decodeScale == 262016.0f);
+
+	for (float scale : {0.0f, -1.0f, std::numeric_limits<float>::infinity(),
+		std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::max()})
+	{
+		WriteFloat(bytes.data() + HdrLegacyHeaderSize, scale);
+		assert(!ParseHdr(chunk, view));
+		assert(view.decodeScale == 1.0f); // failed parsing must not expose invalid metadata
+	}
+}
+
 int main()
 {
 	TestBinary16();
 	TestContainer();
 	TestHdr();
 	TestEmptyAndDimFaces();
+	TestHdrStorageScale();
 }

@@ -1354,6 +1354,9 @@ void R_SetDecalUniforms( brushdecal_t *decal )
 		case UT_LIGHTGAMMA:
 			u->SetValue( tr.light_gamma );
 			break;
+		case UT_HDRLIGHTMAPSCALE:
+			u->SetValue(world->hdrLightmapScale);
+			break;
 		case UT_LIGHTSTYLES:
 			for( map = 0; map < MAXLIGHTMAPS; map++ )
 			{
