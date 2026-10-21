@@ -18,20 +18,24 @@ def check(condition, message):
         raise AssertionError(message)
 
 
-def make_wad(path):
-    name = b"HDRTEST".ljust(16, b"\0")
+def make_wad(path, names=("HDRTEST",)):
     sizes = [256, 64, 16, 4]
     offsets = [40 + sum(sizes[:i]) for i in range(4)]
-    texture = struct.pack("<16s6I", name, 16, 16, *offsets)
-    texture += b"\x80" * sum(sizes)
-    texture += struct.pack("<H", 256)
-    texture += bytes(channel for gray in range(256) for channel in [gray] * 3)
-    texture += b"\0\0"
-    entry = struct.pack("<iiiBBH16s", 12, len(texture), len(texture), 0x43, 0, 0, name)
-    path.write_bytes(struct.pack("<4sii", b"WAD3", 1, 12 + len(texture)) + texture + entry)
+    textures = bytearray()
+    directory = bytearray()
+    for texture_name in names:
+        name = texture_name.encode("ascii").ljust(16, b"\0")
+        texture = struct.pack("<16s6I", name, 16, 16, *offsets)
+        texture += b"\x80" * sum(sizes)
+        texture += struct.pack("<H", 256)
+        texture += bytes(channel for gray in range(256) for channel in [gray] * 3)
+        texture += b"\0\0"
+        directory += struct.pack("<iiiBBH16s", 12 + len(textures), len(texture), len(texture), 0x43, 0, 0, name)
+        textures += texture
+    path.write_bytes(struct.pack("<4sii", b"WAD3", len(names), 12 + len(textures)) + textures + directory)
 
 
-def brush(mins, maxs):
+def brush(mins, maxs, texture="HDRTEST"):
     x0, y0, z0 = mins
     x1, y1, z1 = maxs
     planes = [
@@ -48,7 +52,7 @@ def brush(mins, maxs):
     faces = []
     for points, axis in zip(planes, axes):
         plane = " ".join("( %d %d %d )" % point for point in points)
-        faces.append(f"{plane} HDRTEST {axis} 0 1 1")
+        faces.append(f"{plane} {texture} {axis} 0 1 1")
     return "{\n" + "\n".join(faces) + "\n}\n"
 
 
@@ -224,7 +228,9 @@ def main():
     portals = portal_path.read_bytes()
     run("pxvis", "-threads", "1")
     unknown = inject_unknown_chunk(bsp_path)
-    bake_options = ("-bounce", "0", "-threads", "1", "-gamma", "1")
+    # Keep this legacy point-light regression independent of the HDR default
+    # output scale, which is now 1 rather than the legacy LDR default of 0.5.
+    bake_options = ("-bounce", "0", "-threads", "1", "-gamma", "1", "-scale", "0.5")
     run("pxrad", "-hdr", *bake_options)
     hdr_bsp = bsp_path.read_bytes()
     sample_count, maximum = verify_hdr(hdr_bsp)
