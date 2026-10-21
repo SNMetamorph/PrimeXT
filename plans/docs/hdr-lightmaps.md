@@ -81,8 +81,67 @@ The RGB16F atlas itself remains scaled, extending the reconstructed range from
 RGB16F conversion uses round-to-nearest-even and saturates at the stored value
 65504 (262016 after decoding). Relative precision is retained for normal half
 values, while the smallest representable unscaled positive value becomes
-2^-22 instead of 2^-24. This storage convention does not introduce lux units or
-change light intensity parsing, legacy lightstyle normalization or exposure.
+2^-22 instead of 2^-24. The storage scale is independent of photometric units;
+it does not change legacy lightstyle normalization or renderer exposure.
+
+## HDR environment light illuminance
+
+With `pxrad -hdr`, `light_environment` Brightness (`_light`) and Shade
+(`_diffuse_light`) use **lux**, not legacy intensity units. The input is either
+`R G B lux` (editor sRGB components from 0 to 255), or a single value for white
+light. Other component counts, negative/nonfinite numbers and positive lux with
+a black color are errors. A missing sunlight or sky value means zero.
+
+RGB specifies chromaticity: exact sRGB decoding produces a linear color, then
+normalization by `Y = 0.2126 R + 0.7152 G + 0.0722 B` makes its photometric Y
+equal the requested lux. Changing the color therefore does not silently change
+the specified illuminance. Individual RGB components can exceed the lux value;
+pxrad warns if any final HDR component saturates the scaled RGB16F range.
+
+- Brightness is **direct normal illuminance**, measured on a surface
+  perpendicular to the sunlight. Visibility and the receiver cosine still
+  apply; a horizontal surface receives `Brightness * sin(sun elevation)`.
+- Shade is **diffuse horizontal illuminance** under an unobstructed, uniform
+  upper sky hemisphere. The sky is independent of direct sunlight, including
+  when Brightness is zero. The lower hemisphere supplies no analytic sky light;
+  light reflected by geometry is handled by radiosity.
+- The old sun/sky gradient is not used in HDR mode (`-solidsky` is unnecessary).
+  `-hdr -envsky` is rejected because LDR skybox texels have no calibrated
+  illuminance. Calibrated image-based sky lighting is a separate feature.
+- Skylight aliases (`_sky`, `_sunlight`, `_sunlight2`) follow the same HDR lux
+  convention. A scalar sun with a separate `_sunlight_color`/`_color`/`color`
+  preserves the legacy alias's linear RGB tint, normalized to the supplied lux.
+- Ordinary point/spot light intensity parsing is unchanged. Those inputs have
+  not been calibrated to candelas/lumens; mixed-light maps are not yet a fully
+  photometric lighting pipeline.
+
+Example for a clear sunny day, before accounting for reflected light:
+
+```text
+"_light"         "255 245 230 100000"
+"_diffuse_light" "160 190 255 15000"
+"angles"         "-55 135 0"
+"pitch"          "-55"
+"_spread"        "0.25"
+```
+
+The unobstructed horizontal ground receives about 96915 lux (81915 direct plus
+15000 sky). This models uniform sky irradiance, not an atmospheric sky model.
+
+HDR output scale defaults to **1**, independently of the unchanged LDR output
+scale default **0.5**. Explicit `-scale` sets both; `-dscale`, `-sky`, minlight
+and other artistic controls can intentionally depart from the calibrated
+reference. The changed HDR default also doubles ordinary lamps' HDR output
+relative to earlier builds unless `-scale 0.5` is supplied. HDR output retains
+the receiver cosine even with `-delambert` (which still affects LDR output).
+
+Without `-hdr`, environment parsing and output scaling remain unchanged. With
+`-hdr`, the RGB8 fallback uses the existing LDR postprocess and clamping; it does
+not preserve physical lux or guarantee the same appearance as a separately
+tuned LDR bake. Studio lighting/probes retain their existing LDR formats.
+Runtime sunlight, lightstyle normalization and camera exposure are not calibrated
+by this compiler change; visually overexposed HDR scenes still require the
+subsequent renderer-side photometric work.
 
 ## Lifecycle and compatibility
 
@@ -126,6 +185,20 @@ LDR-only rebake, preservation through `-onlyents`/`-onlylights`/pxvis, unknown
 chunk round-trips, and removal of stale HDR on an LDR rebake. The fixture and
 per-command logs are retained at the path printed by the script. This does not
 exercise the GPU rendering path; that still needs an engine/OpenGL session.
+
+`tests/photometry_test.cpp` is a second standalone C++17 test for the input
+parser, sRGB conversion and color-independent illuminance. Compiler-level
+photometric checks can be run with:
+
+```text
+python tests/environment_light_integration.py --tools build/RelWithDebInfo/primext/devkit
+```
+
+This generates its own sky-enclosed map and WAD, checks direct-normal and cosine
+illuminance, independent sky illumination, color/gamma invariance, explicit
+scaling, `-delambert`, clipping diagnostics, invalid inputs and unchanged legacy
+LDR environment brightness. Use `-bounce 0` in calibration fixtures so radiosity
+does not add reflected light to the analytical reference.
 
 For an end-to-end check, compile the same map with and without `pxrad -hdr`.
 Include a bright colored light, a very dim switched lightstyle, a brush model,
