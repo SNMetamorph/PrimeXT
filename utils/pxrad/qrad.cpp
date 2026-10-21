@@ -72,6 +72,7 @@ bool		g_delambert = false;
 bool		g_worldspace = false;
 bool		g_studiolegacy = false;
 vec_t		g_scale = DEFAULT_GLOBAL_SCALE;
+vec_t		g_hdr_scale = DEFAULT_HDR_SCALE;
 rgbdata_t	*g_skytextures[6];
 vec_t		g_lightprobeepsilon = DEFAULT_LIGHTPROBE_EPSILON;
 int			g_lightprobesamples = 256;
@@ -2780,6 +2781,9 @@ static void PrintRadSettings( void )
 	Msg( "fast rad              [ %7s ] [ %7s ]\n", g_fastmode ? "on" : "off", DEFAULT_FASTMODE ? "on" : "off" );
 	Msg( "extra rad             [ %7s ] [ %7s ]\n", g_extra ? "on" : "off", DEFAULT_EXTRAMODE ? "on" : "off" );
 	Msg( "HDR BSP lightmaps     [ %7s ] [     off ]\n", g_hdr ? "on" : "off" );
+	Msg( "LDR output scale      [ %7.3f ] [ %7.3f ]\n", double(g_scale), double(DEFAULT_GLOBAL_SCALE) );
+	if (g_hdr)
+		Msg("HDR output scale      [ %7.3f ] [ %7.3f ]\n", double(g_hdr_scale), double(DEFAULT_HDR_SCALE));
 	Msg( "bounces               [ %7d ] [ %7d ]\n", g_numbounce, DEFAULT_BOUNCE );
 	Q_snprintf( buf1, sizeof( buf1 ), "%3.3f", g_smoothvalue );
 	Q_snprintf( buf2, sizeof( buf2 ), "%3.3f", DEFAULT_SMOOTHVALUE );
@@ -2842,10 +2846,12 @@ static void PrintRadUsage( void )
 	Msg( "    -onlylights    : update only worldlights lump\n" );
 	Msg( "    -compat <type> : enable compatibility mode (goldsrc/xashxt)\n" );
 
-	Msg( "    -scale #.#     : global light scaling factor. default is %f\n", DEFAULT_GLOBAL_SCALE );
+	Msg( "    -scale #.#     : output scaling (LDR default %g, HDR default %g); explicit value applies to both\n",
+		double(DEFAULT_GLOBAL_SCALE), double(DEFAULT_HDR_SCALE) );
 	Msg( "    -texgamma #.#  : texture gamma. default is %f\n", DEFAULT_TEXREFLECTGAMMA );
 	Msg( "    -hdrcompresslog: compress hdr lightmap to ldr using logarithmic profile\n" );
 	Msg( "    -hdr           : add linear RGB16F BSP lightmaps (keeps LDR fallback)\n" );
+	Msg( "                     light_environment Brightness/Shade use lux; -envsky is unsupported\n" );
 	Msg( "    -tonemap       : apply tonemapping\n" );
 	Msg( "    -accurate_trans: accurate radiosity patch transfers calculation\n" );
 	Msg( "    -fastsky       : less sky samples for outdoors\n" );
@@ -3013,6 +3019,7 @@ int main( int argc, char **argv )
 		else if( !Q_strcmp( argv[i], "-scale" ))
 		{
 			g_scale = (float)atof( argv[i+1] );
+			g_hdr_scale = g_scale;
 			i++;
 		}
 		else if( !Q_strcmp( argv[i], "-lightprobeepsilon" ))
@@ -3142,6 +3149,11 @@ int main( int argc, char **argv )
 
 	if (g_hdr && g_onlylights)
 		COM_FatalError("-hdr cannot be combined with -onlylights (no lightmaps are baked)\n");
+	if (g_hdr && g_envsky)
+		COM_FatalError("-hdr cannot use -envsky: LDR skybox textures have no calibrated illuminance; use light_environment Shade in lux\n");
+	if (g_hdr && (!std::isfinite(g_hdr_scale) || g_hdr_scale < 0.0f
+		|| !std::isfinite(g_direct_scale) || g_direct_scale < 0.0f))
+		COM_FatalError("HDR light scales must be finite and nonnegative\n");
 #ifdef HLRAD_PARANOIA_BUMP
 	if (g_hdr)
 		COM_FatalError("-hdr is not supported by the Paranoia 1 bump-lightmap format\n");
