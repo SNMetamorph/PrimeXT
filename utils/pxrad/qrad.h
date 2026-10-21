@@ -43,6 +43,7 @@
 #define DEFAULT_COMPAT_MODE		CompatibilityMode::PrimeXT
 #define DLIGHT_THRESHOLD		0.0f
 #define DEFAULT_GLOBAL_SCALE	0.5f
+#define DEFAULT_HDR_SCALE		1.0f
 #define DEFAULT_LIGHTPROBE_EPSILON	0.1f
 #define	STUDIO_SURFACE_HIT		-2
 #define PATCH_MAX_TRACE_ORIGINS	8
@@ -432,6 +433,7 @@ extern bool		g_delambert;
 extern bool		g_worldspace;
 extern bool		g_studiolegacy;
 extern vec_t	g_scale;
+extern vec_t	g_hdr_scale;
 extern rgbdata_t	*g_skytextures[6];
 extern vec_t	g_lightprobeepsilon;
 extern int		g_lightprobesamples;

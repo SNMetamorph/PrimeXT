@@ -11,6 +11,7 @@
 #include "qrad.h"
 #include "imagelib.h"
 #include "bsp_extdata.h"
+#include "photometry.h"
 
 typedef struct facelist_s
 {
@@ -32,6 +33,7 @@ struct HdrFaceLighting
 {
 	uint32_t width = 0;
 	uint32_t height = 0;
+	uint32_t clippedComponents = 0;
 	std::vector<uint16_t> components; // style-major RGB16F, host byte order
 };
 
@@ -43,8 +45,16 @@ void WriteHdrLightmaps()
 	if (!g_hdr) return;
 	using namespace BspExtData;
 	uint64_t componentCount = 0;
+	uint64_t clippedComponents = 0;
 	for (int i = 0; i < g_numfaces; ++i)
+	{
 		componentCount += g_hdrfaces[i].components.size();
+		clippedComponents += g_hdrfaces[i].clippedComponents;
+	}
+	// Lost HDR range is relevant even at the default developer level.
+	if (clippedComponents)
+		Msg("^3Warning:^7 HDR: %llu RGB components exceeded %g and were saturated in RGB16F storage\n",
+			static_cast<unsigned long long>(clippedComponents), 65504.0f / BspExtData::HdrStorageScale);
 	const size_t sampleOffset = HdrHeaderSize + size_t(g_numfaces) * HdrFaceSize;
 	const uint64_t byteSize = sampleOffset + componentCount * 2;
 	if (byteSize > INT32_MAX)
@@ -2007,24 +2017,67 @@ void ParseSpotLight( entity_t *e, directlight_t *dl )
 ParseSkyLight
 =============
 */
+static Photometry::LightInput ParseSkyIlluminance(entity_t *entity, const char *key,
+	const char *value, vec3_t intensity)
+{
+	Photometry::Color illuminance;
+	const auto input = Photometry::ParseIlluminance(value, illuminance);
+	if (input == Photometry::LightInput::Invalid)
+		COM_FatalError("%s[%d]: invalid HDR %s '%s'; expected nonnegative lux or RGB 0..255 + lux (nonblack color for positive lux)\n",
+			ValueForKey(entity, "classname"), int(entity - g_entities), key, value);
+	VectorCopy(illuminance.data(), intensity);
+	return input;
+}
+
+static void ParseHdrSunIntensity(entity_t *entity, directlight_t *light)
+{
+	light->falloff = falloff_infinite;
+	light->radius = BOGUS_RANGE;
+	const char *key = CheckKey(entity, "_sunlight") ? "_sunlight"
+		: CheckKey(entity, "_light") ? "_light" : "light";
+	const char *value = CheckKey(entity, key) ? ValueForKey(entity, key) : "0";
+	const auto input = ParseSkyIlluminance(entity, key, value, light->intensity);
+	if (input != Photometry::LightInput::White)
+		return;
+
+	// Quake-style aliases carry a separate linear RGB tint, not editor RGB8.
+	const char *colorKey = CheckKey(entity, "_sunlight_color") ? "_sunlight_color"
+		: CheckKey(entity, "_color") ? "_color" : "color";
+	if (!CheckKey(entity, colorKey))
+		return;
+	vec3_t tint;
+	GetVectorForKey(entity, colorKey, tint);
+	Photometry::Color illuminance;
+	if (!Photometry::IlluminanceFromLinearColor({tint[0], tint[1], tint[2]}, light->intensity[0], illuminance))
+		COM_FatalError("%s[%d]: invalid HDR sunlight color '%s'\n",
+			ValueForKey(entity, "classname"), int(entity - g_entities), ValueForKey(entity, colorKey));
+	VectorCopy(illuminance.data(), light->intensity);
+}
+
 void ParseSkyLight( entity_t *e, directlight_t *dl )
 {
 	char	*pLight = NULL;
 
-	ParseLightIntensity( e, dl );
+	if (g_hdr) ParseHdrSunIntensity(e, dl);
+	else ParseLightIntensity( e, dl );
 	ParseLightDirection( e, dl );
+	VectorClear(dl->diffuse_intensity);
 
 	// check for sky diffuse light
 	if( CheckKey( e, "_diffuse_light" ))
 	{
-		ParseLightIntensity( ValueForKey( e, "_diffuse_light" ), dl->diffuse_intensity );
+		if (g_hdr)
+			ParseSkyIlluminance(e, "_diffuse_light", ValueForKey(e, "_diffuse_light"), dl->diffuse_intensity);
+		else
+			ParseLightIntensity( ValueForKey( e, "_diffuse_light" ), dl->diffuse_intensity );
 	}
 	else if( CheckKey( e, "_sunlight2" ))
 	{
 		if( CheckKey( e, "_sunlight2_color" )) 
 			pLight = va( "%s %s", ValueForKey( e, "_sunlight2_color" ), ValueForKey( e, "_sunlight2" ));
 		else pLight = ValueForKey( e, "_sunlight2" );
-		ParseLightIntensity( pLight, dl->diffuse_intensity );
+		if (g_hdr) ParseSkyIlluminance(e, "_sunlight2", pLight, dl->diffuse_intensity);
+		else ParseLightIntensity( pLight, dl->diffuse_intensity );
 	}
 
 	// FIXME: get support for diffuse_intensity2 and _sunlight3?
@@ -2202,7 +2255,8 @@ bool ParseLightEntity( entity_t *e, directlight_t *dl )
 		return false;
 	}
 
-	if( VectorMax( dl->intensity ) <= 0.0f )
+	if( VectorMax( dl->intensity ) <= 0.0f
+		&& !(g_hdr && dl->type == emit_skylight && VectorMax(dl->diffuse_intensity) > 0.0f))
 	{
 		Mem_Free( dl );
 		return false; // bad light value?
@@ -2463,6 +2517,13 @@ void GetEnvSkyColor( const vec3_t dir, vec3_t color )
 void GetSkyColor( const vec3_t dir, vec3_t color )
 {
 	directlight_t *dl;
+	if (g_hdr && dir[2] <= 0.0f)
+	{
+		// The analytic sky occupies the upper hemisphere. Light from below
+		// comes from reflected geometry, not an uncalibrated lower sky dome.
+		VectorClear(color);
+		return;
+	}
 
 	if( g_envsky ) 
 		GetEnvSkyColor( dir, color );
@@ -2473,7 +2534,10 @@ void GetSkyColor( const vec3_t dir, vec3_t color )
 		{	
 			dl = g_skylights[j];
 
-			if( g_solidsky )
+			// In HDR, diffuse_intensity is pi * uniform sky radiance. The
+			// hemisphere estimator in GatherSampleLight integrates cos/pi,
+			// reproducing Shade on an unobstructed horizontal receiver.
+			if( g_solidsky || g_hdr )
 				VectorAdd( color, dl->diffuse_intensity, color );
 			else
 			{
@@ -4483,6 +4547,8 @@ void FinalLightFace( int facenum, int threadnum )
 			VectorNegate( directionnormals[1], directionnormals[1] );
 #endif
 			VectorCopy( samp->light[k], lb ); 
+			vec3_t hdrLight;
+			if (g_hdr) VectorCopy(lb, hdrLight); // illuminance already includes the surface cosine
 			VectorAdd( fl->average[k], samp->light[k], fl->average[k] );
 #ifdef HLRAD_DELUXEMAPPING
 			VectorCopy( samp->deluxe[k], direction );
@@ -4505,12 +4571,14 @@ void FinalLightFace( int facenum, int threadnum )
 
 			if (g_hdr)
 			{
-				// Match the linear units recovered by the legacy shader, without
-				// baking its output gamma, tone curve or upper brightness bound.
+				// Store linear incident illumination without legacy output gamma,
+				// tone mapping, delambert correction or implicit half scaling.
 				const size_t offset = (size_t(k) * fl->numsamples + j) * 3;
 				for (int channel = 0; channel < 3; ++channel)
 				{
-					const float linear = Q_max(lb[channel] * g_scale, hdrMinlight);
+					const float linear = Q_max(hdrLight[channel] * g_hdr_scale, hdrMinlight);
+					if (linear > 65504.0f / BspExtData::HdrStorageScale)
+						++g_hdrfaces[facenum].clippedComponents;
 					g_hdrfaces[facenum].components[offset + channel] =
 						BspExtData::EncodeLight(linear * BspExtData::HdrStorageScale);
 				}
