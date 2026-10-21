@@ -3173,8 +3173,10 @@
 @PointClass base(Targetname, Angles, Light, ZHLT_point) iconsprite("sprites/fgd/light_env.spr") = light_environment : "Environment" 
 [
 	pitch(integer) : "Pitch" : 0
-	_light(color255) : "Brightness" : "255 255 128 200"
-        _diffuse_light(color255) : "Shade" : "255 255 128 200"
+	// With pxrad -hdr, the fourth value is lux, not a legacy brightness value.
+	// Sun: perpendicular surface illuminance. Sky: open horizontal illuminance.
+	_light(color255) : "Brightness (HDR: sun lux)" : "255 255 128 200"
+	_diffuse_light(color255) : "Shade (HDR: sky lux)" : "255 255 128 200"
 ]
 
 @SolidClass base(Targetname, Target, Targetx, Parent, Angles, RenderFields, ZHLT, Appearflags) = momentary_door : "Momentary/Continuous door" 
