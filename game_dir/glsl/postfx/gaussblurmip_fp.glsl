@@ -66,7 +66,7 @@ void main()
 		const float transitionSmooth = 0.7;
 		float luminance = GetLuminance(outputColor.rgb);
 		outputColor *= smoothstep(threshold - transitionSmooth, threshold, luminance);
-		outputColor = clamp(outputColor * u_RefractScale, vec4(0.0), vec4(25000.0));
+		outputColor = max(outputColor * u_RefractScale, vec4(0.0));
 	}
 
 	gl_FragColor = outputColor;

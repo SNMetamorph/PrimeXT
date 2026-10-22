@@ -23,7 +23,9 @@ varying vec2		var_TexCoord;
 float GetLogLuminance(vec3 source)
 {
 	float lum = GetLuminance(source);
-	return lum / (1 + lum);
+	// Unlike L/(1+L), log2 stays distinguishable from its asymptote for large
+	// HDR values. Averaging it produces a geometric-mean exposure meter.
+	return log2(max(lum, 0.0001));
 }
 
 void main()

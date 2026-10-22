@@ -150,6 +150,9 @@ inline RefParams operator|(RefParams a, RefParams b)
 
 #define TF_LIGHTMAP		(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_HAS_ALPHA)
 #define TF_HDR_LIGHTMAP	(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_ARB_FLOAT|TF_ARB_16BIT)
+// RGBA32F is color-renderable in core GL; unscaled lighting can exceed FP16.
+// Lightmaps are sampled textures and deliberately keep their RGB16F storage.
+#define TF_HDR_RENDER_TARGET (TF_ARB_FLOAT|TF_FORCE_COLOR|TF_HAS_ALPHA)
 #define TF_DELUXMAP		(TF_NOMIPMAP|TF_NORMALMAP|TF_ATLAS_PAGE)
 #define TF_IMAGE		(TF_NOMIPMAP|TF_CLAMP)
 #define TF_SCREEN		(TF_NOMIPMAP|TF_CLAMP)
@@ -545,6 +548,7 @@ typedef struct
 	gl_drawbuffer_t *screen_hdr_fbo;
 	gl_drawbuffer_t *screen_multisample_fbo;
 	uint32_t		*screen_hdr_fbo_mip;
+	int			screen_hdr_fbo_mip_count;
 	TextureHandle	screen_hdr_fbo_texture_color;
 	TextureHandle	screen_hdr_fbo_texture_depth;
 	TextureHandle	screen_multisample_fbo_texture_color;
