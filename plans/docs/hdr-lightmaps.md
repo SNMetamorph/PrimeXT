@@ -164,6 +164,39 @@ subsequent renderer-side photometric work.
 
 ## Verification
 
+### Framebuffer precision and exposure
+
+Lightmaps remain scaled RGB16F, but **unscaled HDR render targets use RGBA32F**
+(`TF_HDR_RENDER_TARGET`). This includes the scene/MSAA buffers, screen copies,
+postprocess targets, luminance/exposure textures, HDR subviews and reflection
+captures/filters. Otherwise a decoded value above 65504 would be lost again on
+the first FP16 framebuffer write. RGBA32F also avoids relying on optional RGB32F
+color attachments. Color storage uses twice the memory of RGBA16F; FP32 MSAA
+falls back to single-sample HDR if the requested framebuffer is unsupported.
+
+Automatic exposure stores `log2(max(luminance, 0.0001))` in the red channel and
+raw luminance in green for debug readback. The old `L/(1+L)` encoding rounded to
+one at high brightness and made its inverse singular. Exposure now operates
+directly on log luminance, retaining the existing adaptation rates and maximum
+exposure of one, but allowing exposure down to `1e-10` for bright HDR scenes.
+Bloom no longer applies its old arbitrary 25000 upper clamp.
+
+The allocated mip counts are tracked separately from new viewport dimensions,
+so recreation does not free an old framebuffer array using the new mip count.
+This range fix does not recalibrate lightstyles, realtime lights or BRDF units.
+Existing BSPs need no rebake: update the client DLL and GLSL files together and
+restart the renderer.
+
+`tests/hdr_framebuffer_test.cpp` is a standalone Windows OpenGL smoke test.
+Build/run commands are in the file. It creates a hidden compatibility context,
+compiles the production GLSL, and checks >65504 values through RGBA32F rendering,
+additive blending, 4x MSAA resolve, screen copy, luminance readback, exposure and bloom. It also
+tests scaled RGB16F lightmap decoding into an FP32 target. This tests the GPU
+math/format path without launching the game; engine-level rendering still needs
+an in-game check.
+
+### Compiler and format tests
+
 `tests/bsp_extdata_test.cpp` is a standalone C++17 test executable. It checks
 binary16 rounding (including every finite nonnegative half value), values near
 100k and the scaled upper bound, legacy version-1 decoding, invalid scales,
