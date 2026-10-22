@@ -39,6 +39,17 @@ endif()
 
 project(PrimeXT)
 
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+	# Ninja parses /showIncludes output verbatim. A configure/build language
+	# mismatch silently loses header dependencies, leaving stale objects after
+	# shared renderer layouts change. Preserve any user compiler launcher.
+	set(CMAKE_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
+	foreach(language C CXX)
+		list(PREPEND CMAKE_${language}_COMPILER_LAUNCHER
+			"${CMAKE_COMMAND}" "-E" "env" "VSLANG=1033")
+	endforeach()
+endif()
+
 # Xash3D FWGS Library Naming Scheme compliance
 # Documentation: https://github.com/FWGS/xash3d-fwgs/blob/master/Documentation/library-naming.md
 include(LibraryNaming)
