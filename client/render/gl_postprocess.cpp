@@ -71,7 +71,7 @@ void CBasePostEffects :: InitScreencopyFramebuffer()
 	bool hdr_rendering = CVAR_TO_BOOL(gl_hdr);
 
 	if (hdr_rendering)
-		tex_flags = TF_COLORBUFFER | TF_HAS_ALPHA | TF_ARB_16BIT | TF_ARB_FLOAT;
+		tex_flags = TF_COLORBUFFER | TF_HAS_ALPHA | TF_HDR_RENDER_TARGET;
 	else
 		tex_flags = TF_COLORBUFFER;
 
@@ -104,7 +104,7 @@ void CBasePostEffects :: InitTargetColor( int slot )
 	}
 
 	if (hdr_rendering)
-		tex_flags = TF_IMAGE | TF_ARB_16BIT | TF_ARB_FLOAT;
+		tex_flags = TF_IMAGE | TF_HDR_RENDER_TARGET;
 	else
 		tex_flags = TF_IMAGE;
 
@@ -158,8 +158,6 @@ void CBasePostEffects::PrintLuminanceValue()
 	char valueString[32];
 	int	width = avg_luminance_texture.GetWidth();
 	int	height = avg_luminance_texture.GetHeight();
-	const int mipCount = GL_TextureMipCount(width, height);
-
 	pglBindFramebuffer(GL_READ_FRAMEBUFFER, avg_luminance_fbo[0]->id);
 	pglReadPixels(width / 2, height / 2, 1, 1, GL_GREEN, GL_FLOAT, &luminance);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
@@ -283,24 +281,26 @@ void CBasePostEffects::InitAutoExposure()
 	const int mipCount = GL_TextureMipCount(texWidth, texHeight);
 	const vec3_t colorBlack = vec3_t(0.0f, 0.0f, 0.0f);
 
-	// make this textures TF_LUMINANCE for using just one color channel
-	FREE_TEXTURE(avg_luminance_texture);
-	avg_luminance_texture = CREATE_TEXTURE("*screen_avg_luminance", texWidth, texHeight, NULL, TF_ARB_16BIT | TF_ARB_FLOAT); 
-	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
-	pglGenerateMipmap(GL_TEXTURE_2D);
-	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	GL_Bind(GL_TEXTURE0, TextureHandle::Null());
-
 	if (avg_luminance_fbo)
 	{
-		for (int i = 0; i < mipCount; ++i) {
+		for (int i = 0; i < avg_luminance_mip_count; ++i) {
 			GL_FreeDrawbuffer(avg_luminance_fbo[i]);
 		}
 		delete[] avg_luminance_fbo;
 		avg_luminance_fbo = nullptr;
 	}
 
+	// R stores log2 luminance for metering; G retains raw luminance for the
+	// pixel readback. Both must survive the full HDR scene range.
+	FREE_TEXTURE(avg_luminance_texture);
+	avg_luminance_texture = CREATE_TEXTURE("*screen_avg_luminance", texWidth, texHeight, NULL, TF_HDR_RENDER_TARGET);
+	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+	pglGenerateMipmap(GL_TEXTURE_2D);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	GL_Bind(GL_TEXTURE0, TextureHandle::Null());
+
 	avg_luminance_fbo = new gl_drawbuffer_t*[mipCount];
+	avg_luminance_mip_count = mipCount;
 	for (int i = 0; i < mipCount; ++i)
 	{
 		avg_luminance_fbo[i] = GL_AllocDrawbuffer("*screen_avg_luminance_fbo", texWidth, texHeight, 1);
@@ -312,7 +312,7 @@ void CBasePostEffects::InitAutoExposure()
 	{
 		FREE_TEXTURE(exposure_storage_texture[i]);
 		GL_FreeDrawbuffer(exposure_storage_fbo[i]);
-		exposure_storage_texture[i] = CREATE_TEXTURE(va("*exposure_storage%d", i), 1, 1, NULL, TF_ARB_16BIT | TF_ARB_FLOAT);
+		exposure_storage_texture[i] = CREATE_TEXTURE(va("*exposure_storage%d", i), 1, 1, NULL, TF_HDR_RENDER_TARGET);
 
 		GL_Bind(GL_TEXTURE0, exposure_storage_texture[i]);
 		pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGB, GL_FLOAT, &colorBlack.x);

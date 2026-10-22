@@ -42,6 +42,7 @@ public:
 
 	// automatic exposure 
 	gl_drawbuffer_t	**avg_luminance_fbo;
+	int avg_luminance_mip_count;
 	gl_drawbuffer_t *exposure_storage_fbo[2];
 	TextureHandle	avg_luminance_texture = TextureHandle::Null();
 	TextureHandle exposure_storage_texture[2] = { TextureHandle::Null() };
