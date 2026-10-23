@@ -34,22 +34,6 @@ bool IsFinite(float value)
 	return !isnan(value) && !isinf(value);
 }
 
-vec3 FiniteOrZero(vec3 value)
-{
-	return vec3(IsFinite(value.x) ? value.x : 0.0,
-		IsFinite(value.y) ? value.y : 0.0, IsFinite(value.z) ? value.z : 0.0);
-}
-
-vec4 FiniteOrZero(vec4 value)
-{
-	return vec4(FiniteOrZero(value.rgb), IsFinite(value.a) ? value.a : 0.0);
-}
-
-// Do not cap valid HDR values. Drop only invalid/negative radiance so one bad
-// pixel cannot poison a spatial filter or exposure history.
-vec3 SanitizeRadiance(vec3 value) { return max(FiniteOrZero(value), vec3(0.0)); }
-vec4 SanitizeRadiance(vec4 value) { return max(FiniteOrZero(value), vec4(0.0)); }
-
 vec3 SafeNormalize(vec3 value, vec3 fallback)
 {
 	if (any(isnan(value)) || any(isinf(value))) return fallback;

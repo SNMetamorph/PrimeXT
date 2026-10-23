@@ -67,7 +67,7 @@ vec3 TonemapMGS5(vec3 source)
 void main()
 {
     vec3 outputColor;
-    vec3 source = SanitizeRadiance(texture(u_ScreenMap, var_TexCoord).rgb);
+    vec3 source = texture(u_ScreenMap, var_TexCoord).rgb;
 
 #if defined( DEBUG_LUMINANCE )
     const float slope = 0.9;
@@ -77,7 +77,6 @@ void main()
     outputColor = ColorGradient(fraction);
 #else
     float exposure = texture(u_ColorMap, vec2(0.5)).r;
-	if (!IsFinite(exposure) || exposure <= 0.0) exposure = 1.0;
 	outputColor = TonemapMGS5(source * exposure); // tone compression with exposure
 #endif
     gl_FragColor = vec4(outputColor, 1.0);

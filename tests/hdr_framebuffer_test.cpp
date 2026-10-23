@@ -374,52 +374,32 @@ void TestNumericalSafety(const std::filesystem::path &root)
 	const float infinity = std::numeric_limits<float>::infinity();
 	GLuint meter = Program(root, ShaderSourceFile(root, "postfx/generate_luminance_fp.glsl"));
 	GLuint reduce = Program(root, ShaderSourceFile(root, "postfx/downscale_luminance_fp.glsl"));
-	GLuint exposure = Program(root, ShaderSourceFile(root, "postfx/generate_exposure_fp.glsl"));
+	// Do not silently replace bad scene radiance with black: retain evidence
+	// of an upstream failure in the raw luminance channel for diagnosis.
 	for (float bad : {invalid, infinity, -infinity})
 	{
 		const float pixel[] = {bad, 1e6f, 1e6f, 1};
 		BindTexture(source);
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, pixel);
-		UseProgram(blur);
-		Uniform1i(GetUniformLocation(blur, "u_ScreenMap"), 0);
-		Uniform1f(GetUniformLocation(blur, "u_MipLod"), 0);
-		Uniform2f(GetUniformLocation(blur, "u_ScreenSizeInv"), 1, 1);
-		Uniform1i(GetUniformLocation(blur, "u_BloomFirstPass"), 0);
-		Draw(blur, output);
-		finite(Readback(output), "Invalid radiance poisoned bloom");
-		Near(Readback(output)[1], 1e6f, "Sanitizing invalid red must preserve HDR green");
 		UseProgram(meter);
 		Uniform1i(GetUniformLocation(meter, "u_ScreenMap"), 0);
 		Uniform2f(GetUniformLocation(meter, "u_ScreenSizeInv"), 1, 1);
 		Draw(meter, output);
-		finite(Readback(output), "Invalid radiance poisoned metering");
-		const float logPixel[] = {-10, bad, 0, 0};
-		BindTexture(source);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, logPixel);
-		UseProgram(reduce);
-		Uniform1i(GetUniformLocation(reduce, "u_ScreenMap"), 0);
-		Uniform1f(GetUniformLocation(reduce, "u_MipLod"), 0);
-		Uniform4f(GetUniformLocation(reduce, "u_TexCoordClamp"), 0, 0, 1, 1);
-		Draw(reduce, output);
-		finite(Readback(output), "Invalid luminance poisoned reduction");
-		Near(Readback(output)[0], -10, "Negative log luminance must survive reduction");
-		const float badHistory[] = {bad, 0, 0, 0};
-		BindTexture(history, 1);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, badHistory);
-		UseProgram(exposure);
-		Uniform1i(GetUniformLocation(exposure, "u_ScreenMap"), 0);
-		Uniform1i(GetUniformLocation(exposure, "u_NormalMap"), 1);
-		Uniform1f(GetUniformLocation(exposure, "u_MipLod"), 0);
-		Uniform1f(GetUniformLocation(exposure, "u_TimeDelta"), 0.016f);
-		Draw(exposure, output);
-		Near(Readback(output)[0], 1, "Invalid exposure history must recover immediately");
-		BindTexture(source);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, badHistory);
-		Draw(exposure, output);
-		Near(Readback(output)[0], 1, "Invalid log luminance and history must recover");
+		Check(!std::isfinite(Readback(output)[1]), "Raw luminance must not mask invalid scene radiance");
 	}
-	for (GLuint program : {blur, meter, reduce, exposure}) DeleteProgram(program);
-	std::cout << "PASS: NaN/Inf radiance containment, signed log reduction and exposure history recovery\n";
+	const float logPixel[] = {-10, 1e6f, 0, 0};
+	BindTexture(source);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, logPixel);
+	UseProgram(reduce);
+	Uniform1i(GetUniformLocation(reduce, "u_ScreenMap"), 0);
+	Uniform1f(GetUniformLocation(reduce, "u_MipLod"), 0);
+	Uniform4f(GetUniformLocation(reduce, "u_TexCoordClamp"), 0, 0, 1, 1);
+	Draw(reduce, output);
+	finite(Readback(output), "Finite luminance reduction produced NaN/Inf");
+	Near(Readback(output)[0], -10, "Negative log luminance must survive reduction");
+	Near(Readback(output)[1], 1e6f, "Raw HDR luminance must survive reduction");
+	for (GLuint program : {blur, meter, reduce}) DeleteProgram(program);
+	std::cout << "PASS: unmasked invalid scene radiance and signed finite HDR luminance reduction\n";
 
 	// Exercise view-dependent production functions directly, without masking
 	// invalid results at the postprocessing boundary.
