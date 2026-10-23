@@ -14,9 +14,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -185,7 +187,7 @@ struct Texture
 {
 	GLuint id = 0;
 	GLenum target;
-	explicit Texture(GLenum format = Rgba32F, const float *data = nullptr, int samples = 0, int width = 1)
+	explicit Texture(GLenum format = Rgba32F, const float *data = nullptr, int samples = 0, int width = 1, int height = 1)
 		: target(samples ? TextureMultisample : GL_TEXTURE_2D)
 	{
 		glGenTextures(1, &id);
@@ -193,7 +195,7 @@ struct Texture
 		if (samples) TexImage2DMultisample(target, samples, format, 1, 1, GL_TRUE);
 		else
 		{
-			glTexImage2D(target, 0, format, width, 1, 0, GL_RGBA, GL_FLOAT, data);
+			glTexImage2D(target, 0, format, width, height, 0, GL_RGBA, GL_FLOAT, data);
 			glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 			glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 			glTexParameteri(target, GL_TEXTURE_WRAP_S, 0x812f); // CLAMP_TO_EDGE
@@ -212,7 +214,9 @@ struct Target
 {
 	Texture texture;
 	GLuint id = 0;
-	explicit Target(int samples = 0) : texture(Rgba32F, nullptr, samples)
+	int width, height;
+	explicit Target(int samples = 0, int w = 1, int h = 1)
+		: texture(Rgba32F, nullptr, samples, w, h), width(w), height(h)
 	{
 		GenFramebuffers(1, &id);
 		BindFramebuffer(Framebuffer, id);
@@ -236,7 +240,7 @@ void Draw(GLuint program, const Target &target)
 {
 	UseProgram(program);
 	BindFramebuffer(Framebuffer, target.id);
-	glViewport(0, 0, 1, 1);
+	glViewport(0, 0, target.width, target.height);
 	glBegin(GL_QUADS);
 	glTexCoord2f(0, 0); glVertex2f(-1, -1);
 	glTexCoord2f(1, 0); glVertex2f(1, -1);
@@ -253,6 +257,190 @@ std::array<float, 4> Readback(const Target &target)
 	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, value.data());
 	Check(glGetError() == GL_NO_ERROR, "OpenGL readback failed");
 	return value;
+}
+
+void TestNumericalSafety(const std::filesystem::path &root)
+{
+	Target output;
+	const auto finite = [](const std::array<float, 4> &pixel, const char *message) {
+		for (float value : pixel) Check(std::isfinite(value), std::string(message)
+			+ ": " + std::to_string(value));
+	};
+	GLuint tonemap = Program(root, ShaderSourceFile(root, "postfx/tonemap_fp.glsl"));
+	const float unity[] = {1, 1, 1, 1};
+	Texture history(Rgba32F, unity), source;
+	UseProgram(tonemap);
+	Uniform1i(GetUniformLocation(tonemap, "u_ScreenMap"), 0);
+	Uniform1i(GetUniformLocation(tonemap, "u_ColorMap"), 1);
+	for (float value : {0.6f - 0.45333f, 0.6f, 1e6f, 1e20f})
+	{
+		const float pixel[] = {value, value, value, 1};
+		BindTexture(source);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, pixel);
+		BindTexture(history, 1);
+		Draw(tonemap, output);
+		const auto result = Readback(output);
+		finite(result, "Tonemap pole/high-HDR produced NaN/Inf");
+		Near(result[0], value < 0.6f ? value : std::min(1.0f,
+			0.6f + 0.45333f - 0.45333f * 0.45333f / (value - 0.6f + 0.45333f)), "Tonemap curve");
+	}
+	DeleteProgram(tonemap);
+	std::cout << "PASS: tonemap inactive shoulder pole and high-HDR precision\n";
+
+	GLuint blur = Program(root, ShaderSourceFile(root, "postfx/gaussblurmip_fp.glsl"));
+	GLuint composite = Program(root, ShaderSourceFile(root, "postfx/bloom_fp.glsl"));
+	for (const auto size : {std::array<int, 2>{1, 1}, {2, 1}, {7, 3}, {65, 17}})
+	{
+		Target scene(0, size[0], size[1]);
+		Target scratch(0, std::max(1, size[0] / 2), std::max(1, size[1] / 2));
+		std::vector<float> pixels(size[0] * size[1] * 4, 1e6f);
+		BindTexture(scene.texture);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size[0], size[1], GL_RGBA, GL_FLOAT, pixels.data());
+		int levels = 1;
+		for (int w = size[0], h = size[1]; w > 1 || h > 1; ++levels)
+		{
+			w = std::max(1, w / 2); h = std::max(1, h / 2);
+			glTexImage2D(GL_TEXTURE_2D, levels, Rgba32F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
+		}
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		int w = size[0], h = size[1];
+		for (int level = 1; level < levels; ++level)
+		{
+			w = std::max(1, w / 2); h = std::max(1, h / 2);
+			UseProgram(blur);
+			BindTexture(scene.texture);
+			glTexParameteri(GL_TEXTURE_2D, 0x813d, level - 1); // MAX_LEVEL excludes attached image
+			Uniform1i(GetUniformLocation(blur, "u_ScreenMap"), 0);
+			Uniform1f(GetUniformLocation(blur, "u_MipLod"), float(level - 1));
+			Uniform2f(GetUniformLocation(blur, "u_ScreenSizeInv"), 1.0f / w, 1.0f / h);
+			Uniform4f(GetUniformLocation(blur, "u_TexCoordClamp"), 0, 0, 1, 1);
+			Uniform1i(GetUniformLocation(blur, "u_BloomFirstPass"), level == 1);
+			Uniform1f(GetUniformLocation(blur, "u_RefractScale"), 1);
+			BindFramebuffer(Framebuffer, scene.id);
+			FramebufferTexture2D(Framebuffer, ColorAttachment, GL_TEXTURE_2D, scene.texture.id, level);
+			scene.width = w; scene.height = h;
+			Draw(blur, scene);
+			Near(Readback(scene)[0], 1e6f, "Bloom mip reduction");
+		}
+		BindTexture(scene.texture);
+		glTexParameteri(GL_TEXTURE_2D, 0x813d, levels - 1);
+		UseProgram(composite);
+		Uniform1i(GetUniformLocation(composite, "u_ScreenMap"), 0);
+		Uniform1f(GetUniformLocation(composite, "u_MipLod"), float(levels - 1));
+		Draw(composite, scratch);
+		finite(Readback(scratch), "Tiny/NPOT bloom composite produced NaN/Inf");
+		Near(Readback(scratch)[0], 550000, "Bloom composite preserves HDR and weights");
+		std::vector<float> compositePixels(scratch.width * scratch.height * 4);
+		glReadPixels(0, 0, scratch.width, scratch.height, GL_RGBA, GL_FLOAT, compositePixels.data());
+		for (float component : compositePixels)
+			Near(component, 550000, "Bloom composite must be valid across the entire viewport");
+		// Restore scene base attachment, then add from the independent texture.
+		BindFramebuffer(Framebuffer, scene.id);
+		FramebufferTexture2D(Framebuffer, ColorAttachment, GL_TEXTURE_2D, scene.texture.id, 0);
+		scene.width = size[0]; scene.height = size[1];
+		GLuint copy = Program(root, "uniform sampler2D u_Input; varying vec2 var_TexCoord; void main() { gl_FragColor = texture(u_Input, var_TexCoord); }");
+		BindTexture(scratch.texture);
+		UseProgram(copy);
+		Uniform1i(GetUniformLocation(copy, "u_Input"), 0);
+		glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
+		Draw(copy, scene);
+		glDisable(GL_BLEND);
+		Near(Readback(scene)[0], 1550000, "Independent bloom additive composite");
+		DeleteProgram(copy);
+	}
+	DeleteProgram(composite);
+	std::cout << "PASS: bloom mip chain/composite/additive pass at 1x1, 2x1 and NPOT sizes\n";
+	// Weight samples before addition: the unweighted four-sample sum would
+	// overflow even though this constant image's filtered value is finite.
+	const float extreme[] = {1e38f, 1e38f, 1e38f, 1};
+	BindTexture(source);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, extreme);
+	GLuint raw = Program(root, "uniform sampler2D u_Input; void main() { gl_FragColor = texture(u_Input, vec2(0.5)); }");
+	UseProgram(raw);
+	Uniform1i(GetUniformLocation(raw, "u_Input"), 0);
+	Draw(raw, output);
+	finite(Readback(output), "Extreme HDR texture sample is invalid");
+	DeleteProgram(raw);
+	UseProgram(blur);
+	Uniform1i(GetUniformLocation(blur, "u_ScreenMap"), 0);
+	Uniform1f(GetUniformLocation(blur, "u_MipLod"), 0);
+	Uniform1i(GetUniformLocation(blur, "u_BloomFirstPass"), 0);
+	Draw(blur, output);
+	finite(Readback(output), "Finite extreme HDR overflowed in Gaussian sum");
+	Near(Readback(output)[0], 1e38f, "Gaussian must preserve extreme finite HDR");
+
+	const float invalid = std::numeric_limits<float>::quiet_NaN();
+	const float infinity = std::numeric_limits<float>::infinity();
+	GLuint meter = Program(root, ShaderSourceFile(root, "postfx/generate_luminance_fp.glsl"));
+	GLuint reduce = Program(root, ShaderSourceFile(root, "postfx/downscale_luminance_fp.glsl"));
+	GLuint exposure = Program(root, ShaderSourceFile(root, "postfx/generate_exposure_fp.glsl"));
+	for (float bad : {invalid, infinity, -infinity})
+	{
+		const float pixel[] = {bad, 1e6f, 1e6f, 1};
+		BindTexture(source);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, pixel);
+		UseProgram(blur);
+		Uniform1i(GetUniformLocation(blur, "u_ScreenMap"), 0);
+		Uniform1f(GetUniformLocation(blur, "u_MipLod"), 0);
+		Uniform2f(GetUniformLocation(blur, "u_ScreenSizeInv"), 1, 1);
+		Uniform1i(GetUniformLocation(blur, "u_BloomFirstPass"), 0);
+		Draw(blur, output);
+		finite(Readback(output), "Invalid radiance poisoned bloom");
+		Near(Readback(output)[1], 1e6f, "Sanitizing invalid red must preserve HDR green");
+		UseProgram(meter);
+		Uniform1i(GetUniformLocation(meter, "u_ScreenMap"), 0);
+		Uniform2f(GetUniformLocation(meter, "u_ScreenSizeInv"), 1, 1);
+		Draw(meter, output);
+		finite(Readback(output), "Invalid radiance poisoned metering");
+		const float logPixel[] = {-10, bad, 0, 0};
+		BindTexture(source);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, logPixel);
+		UseProgram(reduce);
+		Uniform1i(GetUniformLocation(reduce, "u_ScreenMap"), 0);
+		Uniform1f(GetUniformLocation(reduce, "u_MipLod"), 0);
+		Uniform4f(GetUniformLocation(reduce, "u_TexCoordClamp"), 0, 0, 1, 1);
+		Draw(reduce, output);
+		finite(Readback(output), "Invalid luminance poisoned reduction");
+		Near(Readback(output)[0], -10, "Negative log luminance must survive reduction");
+		const float badHistory[] = {bad, 0, 0, 0};
+		BindTexture(history, 1);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, badHistory);
+		UseProgram(exposure);
+		Uniform1i(GetUniformLocation(exposure, "u_ScreenMap"), 0);
+		Uniform1i(GetUniformLocation(exposure, "u_NormalMap"), 1);
+		Uniform1f(GetUniformLocation(exposure, "u_MipLod"), 0);
+		Uniform1f(GetUniformLocation(exposure, "u_TimeDelta"), 0.016f);
+		Draw(exposure, output);
+		Near(Readback(output)[0], 1, "Invalid exposure history must recover immediately");
+		BindTexture(source);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, badHistory);
+		Draw(exposure, output);
+		Near(Readback(output)[0], 1, "Invalid log luminance and history must recover");
+	}
+	for (GLuint program : {blur, meter, reduce, exposure}) DeleteProgram(program);
+	std::cout << "PASS: NaN/Inf radiance containment, signed log reduction and exposure history recovery\n";
+
+	// Exercise view-dependent production functions directly, without masking
+	// invalid results at the postprocessing boundary.
+	const std::string libraries = ShaderSourceFile(root, "mathlib.h")
+		+ ShaderSourceFile(root, "lightmodel.h") + ShaderSourceFile(root, "cubemap.h")
+		+ ShaderSourceFile(root, "parallax.h");
+	for (const char *body : {
+		"gl_FragColor = vec4(SafeNormalize(vec3(1e38,0,0), vec3(0,0,1)),1);",
+		"vec3 n = vec3(0,0,1); MaterialData m = MaterialData(0.5,0.0,1.0,1.0); LightingData l = ComputeLighting(n, -n, n, vec3(0.5), vec3(1e6), m); gl_FragColor = vec4(l.diffuse + l.specular,1);",
+		"MaterialData m = MaterialData(0.5,0.0,1.0,1.0); LightingData l = ComputeLighting(vec3(0), vec3(0), vec3(0), vec3(0.5), vec3(1e6), m); gl_FragColor = vec4(l.diffuse + l.specular,1);",
+		"gl_FragColor = vec4(CubemapBoxParallaxCorrected(vec3(0,1,0), vec3(1,0,0), vec3(0), vec3(-1), vec3(1)),1);",
+		"gl_FragColor = vec4(ParallaxOcclusionMap(vec2(0.5), vec3(1,0,0)),1);"})
+	{
+		GLuint program = Program(root, "#define APPLY_PBS\n" + libraries + "void main() {" + body + "}");
+		UseProgram(program);
+		Uniform4f(GetUniformLocation(program, "u_ReliefParams"), 1, 1, 0.1f, 1);
+		Draw(program, output);
+		finite(Readback(output), "Degenerate BRDF/cubemap/parallax produced NaN/Inf");
+		DeleteProgram(program);
+	}
+	std::cout << "PASS: opposed/zero BRDF vectors, parallel cubemap ray and grazing parallax\n";
 }
 
 void TestBrushBrdf(const std::filesystem::path &root)
@@ -384,7 +572,8 @@ void main()
 		"forward/decal_bmodel_fp.glsl", "forward/decal_studio_fp.glsl",
 		"forward/light_bmodel_fp.glsl", "forward/light_studio_fp.glsl"})
 	{
-		for (const char *variant : {"", "#define HAS_DELUXEMAP\n#define SURFACE_LIGHTING\n#define APPLY_STYLE0\n"})
+		for (const char *variant : {"", "#define HAS_DELUXEMAP\n#define SURFACE_LIGHTING\n#define APPLY_STYLE0\n",
+			"#define HAS_NORMALMAP\n#define REFLECTION_CUBEMAP\n#define PARALLAX_OCCLUSION\n"})
 		{
 			GLuint shader = Compile(FragmentShader, std::string("#define APPLY_PBS\n#define LIGHT_PROJ\n")
 				+ variant + ShaderSourceFile(root, name));
@@ -487,6 +676,7 @@ int main(int argc, char **argv)
 		std::cout << "PASS: scaled RGB16F lightmap restores >65504 in an FP32 render target\n";
 		for (GLuint program : {solid, meter, exposure, bloom, decode}) DeleteProgram(program);
 		TestBrushBrdf(root);
+		TestNumericalSafety(root);
 	}
 	catch (const std::exception &error)
 	{
