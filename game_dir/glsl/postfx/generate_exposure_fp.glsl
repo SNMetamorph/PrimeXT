@@ -54,8 +54,10 @@ void main()
 	float currentAdaptRate;
 	float avgLuminanceLog = textureLod(u_ScreenMap, vec2(0.5), u_MipLod).r;
 	float prevExposure = texture(u_NormalMap, vec2(0.5)).r;
+	if (!IsFinite(avgLuminanceLog)) avgLuminanceLog = log2(0.0001);
 	float ev100 = ComputeEV100FromLogLuminance(avgLuminanceLog);
 	float currentExposure = clamp(ConvertEV100ToExposure(ev100) * exposureScale, exposureMin, exposureMax);
+	if (!IsFinite(prevExposure) || prevExposure <= 0.0) prevExposure = currentExposure;
 
 	if (currentExposure > prevExposure)
 		currentAdaptRate = adaptRateToDark;

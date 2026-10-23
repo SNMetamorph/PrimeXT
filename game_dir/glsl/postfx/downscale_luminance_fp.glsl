@@ -34,7 +34,8 @@ void main()
 	texSample[3] = textureLod(u_ScreenMap, clamp(var_TexCoord + vec2(pixelOffset.x, -pixelOffset.y), u_TexCoordClamp.xy, u_TexCoordClamp.zw), u_MipLod);
 	texSample[4] = textureLod(u_ScreenMap, clamp(var_TexCoord + vec2(-pixelOffset.x, pixelOffset.y), u_TexCoordClamp.xy, u_TexCoordClamp.zw), u_MipLod);		
 
-	averaged = texSample[0] + texSample[1] + texSample[2] + texSample[3] + texSample[4];
-	averaged /= 5.0;
+	// Negative log luminance is valid: only discard NaN/Inf, not negatives.
+	averaged = vec4(0.0);
+	for (int i = 0; i < 5; ++i) averaged += FiniteOrZero(texSample[i]) * 0.2;
 	gl_FragColor = averaged;
 }
