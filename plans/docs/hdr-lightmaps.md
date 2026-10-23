@@ -181,6 +181,16 @@ directly on log luminance, retaining the existing adaptation rates and maximum
 exposure of one, but allowing exposure down to `1e-10` for bright HDR scenes.
 Bloom no longer applies its old arbitrary 25000 upper clamp.
 
+Temporal exposure adaptation interpolates `log2(exposure)` (photographic stops),
+not linear exposure multipliers. Otherwise a dark-to-bright transition from 1
+to approximately `1e-7` retains enough of the old multiplier to wash out the
+image for many seconds. The existing bright/dark rates use the time weight
+`1 - exp(-rate * dt)` for a frame-rate-independent response. Zero-initialized
+history is an explicit unset sentinel: the first metered frame seeds exposure
+from scene luminance, including when paused. This initialization is not NaN/Inf
+recovery. GPU regressions cover both transition directions at 30/60/144 FPS,
+first-frame initialization, and completed adaptation to bright HDR values.
+
 The allocated mip counts are tracked separately from new viewport dimensions,
 so recreation does not free an old framebuffer array using the new mip count.
 This range fix does not recalibrate lightstyles, realtime lights or BRDF units.

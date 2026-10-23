@@ -259,6 +259,69 @@ std::array<float, 4> Readback(const Target &target)
 	return value;
 }
 
+void TestExposureAdaptation(const std::filesystem::path &root)
+{
+	GLuint program = Program(root, ShaderSourceFile(root, "postfx/generate_exposure_fp.glsl"));
+	Texture meter;
+	Target history[2];
+	UseProgram(program);
+	Uniform1i(GetUniformLocation(program, "u_ScreenMap"), 0);
+	Uniform1i(GetUniformLocation(program, "u_NormalMap"), 1);
+	Uniform1f(GetUniformLocation(program, "u_MipLod"), 0);
+	for (const auto transition : {std::array<float, 2>{1, 1e6f}, {1e-7f, 0.01f}})
+	{
+		const float initial = transition[0];
+		const float logLuminance = std::log2(transition[1]);
+		const float target = std::clamp(std::exp2(-logLuminance) / 9.6f, 1e-10f, 1.0f);
+		const float rate = target > initial ? 0.6f : 1.6f;
+		const float metered[] = {logLuminance, transition[1], 0, 0};
+		BindTexture(meter);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, metered);
+		for (int fps : {30, 60, 144})
+		{
+			const float first[] = {initial, 0, 0, 0};
+			BindTexture(history[0].texture, 1);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, first);
+			Uniform1f(GetUniformLocation(program, "u_TimeDelta"), 1.0f / fps);
+			for (int frame = 1; frame <= fps * 3; ++frame)
+			{
+				const int source = (frame - 1) % 2, dest = frame % 2;
+				BindTexture(history[source].texture, 1);
+				Draw(program, history[dest]);
+				if (frame % fps == 0)
+				{
+					const float seconds = float(frame) / fps;
+					const float expected = std::exp2(std::log2(target)
+						+ (std::log2(initial) - std::log2(target)) * std::exp(-rate * seconds));
+					const float actual = Readback(history[dest])[0];
+					std::ostringstream error;
+					error << "Exposure must adapt in EV space at " << fps << " FPS after "
+						<< seconds << "s: got " << actual << ", expected " << expected;
+					Check(std::isfinite(actual) && std::fabs(actual / expected - 1) < 0.002f, error.str());
+				}
+			}
+		}
+	}
+	// Zero is the explicit history sentinel written by InitAutoExposure, not
+	// an exposure to interpolate from (and log2(0) is undefined).
+	const float bright[] = {std::log2(1e6f), 1e6f, 0, 0};
+	const float unset[] = {0, 0, 0, 0};
+	BindTexture(meter);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, bright);
+	BindTexture(history[0].texture, 1);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, unset);
+	for (float delta : {0.0f, 1.0f / 60, 100.0f})
+	{
+		Uniform1f(GetUniformLocation(program, "u_TimeDelta"), delta);
+		Draw(program, history[1]);
+		const float actual = Readback(history[1])[0];
+		Check(std::isfinite(actual) && std::fabs(actual / (1e-6f / 9.6f) - 1) < 0.001f,
+			"First metered frame must initialize exposure from scene luminance");
+	}
+	DeleteProgram(program);
+	std::cout << "PASS: EV-space bright/dark exposure transitions at 30/60/144 FPS and first-frame initialization\n";
+}
+
 void TestNumericalSafety(const std::filesystem::path &root)
 {
 	Target output;
@@ -657,6 +720,7 @@ int main(int argc, char **argv)
 		for (GLuint program : {solid, meter, exposure, bloom, decode}) DeleteProgram(program);
 		TestBrushBrdf(root);
 		TestNumericalSafety(root);
+		TestExposureAdaptation(root);
 	}
 	catch (const std::exception &error)
 	{
