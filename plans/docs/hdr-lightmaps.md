@@ -195,6 +195,28 @@ tests scaled RGB16F lightmap decoding into an FP32 target. This tests the GPU
 math/format path without launching the game; engine-level rendering still needs
 an in-game check.
 
+### BRDF diffuse accumulation
+
+`LightingData` contains initialized diffuse/specular contributions, not a
+deferred `kD` multiplier. The Cook-Torrance path applies its Fresnel/metalness
+diffuse weight per light before accumulation; callers apply albedo/pi once.
+Previously the lightmap path accumulated only diffuse/specular, then brush
+shaders read an uninitialized `lighting.kD`. This could remove colored diffuse
+lighting and leave only achromatic specular. Assigning the last light's `kD`
+would still be wrong when multiple lightstyles have different directions.
+
+Lightmapped accumulators start at zero. The no-deluxemap fallback and studio
+ambient/probe paths apply the corresponding indirect diffuse weight. Lighting
+debug modes bypass that material weight to retain incident-light visualization;
+the non-BRDF path keeps its existing diffuse calculation.
+
+The OpenGL test renders colored materials through the complete brush fragment
+shader with HDR/LDR lightmaps, with/without deluxemaps and glossmaps. It verifies
+diffuse color, pure-metal/zero-light cases, unweighted debug output, additivity
+and order independence of lightstyles, and compiles the shared BRDF consumers
+for brush/studio scenes, decals and dynamic lights. Shader-only fixes require
+updating `game_dir/glsl` in the game and restarting it, not rebaking BSPs.
+
 ### Compiler and format tests
 
 `tests/bsp_extdata_test.cpp` is a standalone C++17 test executable. It checks
