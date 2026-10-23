@@ -129,7 +129,7 @@ vec3 normalmap2D( sampler2D tex, const vec2 uv )
 	N = ( 2.0 * ( normalmap.xyz - 0.5 ));
 #endif
 	N.y = -N.y; // !!!
-	N = normalize( N );
+	N = SafeNormalize(N, vec3(0.0, 0.0, 1.0));
 
 	return N;
 }
@@ -156,7 +156,7 @@ vec3 normalmap2DLod( sampler2D tex, const vec2 uv, float lod )
 	N = ( 2.0 * ( normalmap.xyz - 0.5 ));
 #endif
 	N.y = -N.y; // !!!
-	N = normalize( N );
+	N = SafeNormalize(N, vec3(0.0, 0.0, 1.0));
 
 	return N;
 }
@@ -201,7 +201,8 @@ vec4 cubic(float x)
 
 vec4 textureBicubic(sampler2D sampler, vec2 texCoords, float LOD, vec2 texSize)
 {		
-   vec2 pixelSize = vec2(1.0) / texSize;   
+   texSize = max(texSize, vec2(1.0));
+   vec2 pixelSize = vec2(1.0) / texSize;
    
    texCoords = texCoords * texSize - vec2(0.5);
    

@@ -33,27 +33,32 @@ vec3 CubemapBoxParallaxCorrected( const vec3 vReflVec, const vec3 vPosition, con
 {
 	// parallax correction for local cubemaps using a box as geometry proxy
 
-	// min/max intersection
-	vec3 vBoxIntersectionMax = (vBoxExtentsMax - vPosition) / vReflVec;
-	vec3 vBoxIntersectionMin = (vBoxExtentsMin - vPosition) / vReflVec;
-	
-	// intersection test
-	vec3 vFurthestPlane;
-	vFurthestPlane.x = (vReflVec.x > 0.0) ? vBoxIntersectionMax.x : vBoxIntersectionMin.x;
-	vFurthestPlane.y = (vReflVec.y > 0.0) ? vBoxIntersectionMax.y : vBoxIntersectionMin.y;
-	vFurthestPlane.z = (vReflVec.z > 0.0) ? vBoxIntersectionMax.z : vBoxIntersectionMin.z;	
+	vec3 direction = SafeNormalize(vReflVec, vec3(0.0, 0.0, 1.0));
+	if (any(lessThanEqual(vBoxExtentsMax, vBoxExtentsMin))) return direction;
+	// A parallel axis does not constrain the exit distance. Never evaluate
+	// 0/0 for pixels on a box plane, nor multiply infinity by a zero ray axis.
+	vec3 vFurthestPlane = vec3(1e30);
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		if (abs(direction[axis]) > 1e-6)
+		{
+			float plane = direction[axis] > 0.0 ? vBoxExtentsMax[axis] : vBoxExtentsMin[axis];
+			vFurthestPlane[axis] = (plane - vPosition[axis]) / direction[axis];
+		}
+	}
 	float fDistance = min( min( vFurthestPlane.x, vFurthestPlane.y ), vFurthestPlane.z );
+	if (!IsFinite(fDistance) || fDistance < 0.0) return direction;
 
 	// apply new reflection position
-	vec3 vInterectionPos = vPosition + vReflVec * fDistance;
-	return (vInterectionPos - vCubePos);
+	vec3 vInterectionPos = vPosition + direction * fDistance;
+	return SafeNormalize(vInterectionPos - vCubePos, direction);
 }
 
 vec3 CubemapProbeInternal( const vec3 vPos, const vec3 vView, const vec3 nWorld, const float smoothness, samplerCube cubemap0, samplerCube cubemap1 )
 {
-	vec3 I = normalize( vPos - vView ); // in world space
-	vec3 NW = normalize( nWorld );
-	vec3 wRef = normalize( reflect( I, NW ));
+	vec3 NW = SafeNormalize(nWorld, vec3(0.0, 0.0, 1.0));
+	vec3 I = SafeNormalize(vPos - vView, -NW); // in world space
+	vec3 wRef = SafeNormalize(reflect(I, NW), NW);
 	vec3 R1 = CubemapBoxParallaxCorrected( wRef, vPos, u_CubeOrigin[0], u_BoxMins[0], u_BoxMaxs[0] );
 	vec3 R2 = CubemapBoxParallaxCorrected( wRef, vPos, u_CubeOrigin[1], u_BoxMins[1], u_BoxMaxs[1] );
 	vec3 srcColor0 = textureCubeLod( cubemap0, R1, u_CubeMipCount.x - smoothness * u_CubeMipCount.x ).rgb;
