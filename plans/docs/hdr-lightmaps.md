@@ -195,6 +195,39 @@ tests scaled RGB16F lightmap decoding into an FP32 target. This tests the GPU
 math/format path without launching the game; engine-level rendering still needs
 an in-game check.
 
+### Numerical safety and bloom feedback
+
+Bloom composition uses a separate half-resolution FP32 texture. Reading scene
+mip 1 while rendering back into it was an undefined framebuffer feedback loop;
+the final additive pass now reads only the independent composite. During bloom
+and luminance reduction, `GL_TEXTURE_MAX_LEVEL` excludes the attached destination
+mip from sampling, and the full mip range is restored afterwards. Bloom obtains
+actual mip dimensions and clamps requests to the allocated chain for tiny/NPOT
+viewports. The temporary composite is recreated on resize/HDR mode changes.
+
+The MGS5 tonemapper no longer evaluates an inactive shoulder at its pole
+(`0.6 - 0.45333`), nor uses arithmetic `mix` to select between an HDR input and
+its compressed output. Safe normalization, parallel-axis cubemap intersection,
+and grazing-angle/secant guards in parallax mapping remove view-dependent
+undefined arithmetic at its sources. BRDF derivatives are evaluated before
+per-fragment early exits.
+
+Spatial filtering/metering discards invalid radiance components without imposing
+an HDR ceiling. Log-luminance reduction preserves negative finite values, and
+invalid exposure history recovers immediately. Gaussian accumulation normalizes
+its intermediate range to avoid overflow and driver reassociation; its scale
+also avoids denormal reciprocals on flush-to-zero GPUs. These are numerical
+safeguards, not a replacement for FP32 render targets.
+
+The GPU regression reproduces NaN in the original tonemapper, then checks the
+fixed shoulder/high-HDR curve, bloom reduction/composition/additive passes at
+1x1, 2x1 and NPOT sizes, injected NaN/Inf radiance/history, signed log reduction,
+extreme finite Gaussian input, and degenerate BRDF/cubemap/parallax directions.
+Normal-map, cubemap and parallax shader variants are compiled too. This harness
+tests production GLSL and the framebuffer algorithm, not the in-game renderer's
+C++ integration. Deploy both the rebuilt client library and updated `glsl`
+directory; no BSP rebake is required.
+
 ### BRDF diffuse accumulation
 
 `LightingData` contains initialized diffuse/specular contributions, not a
