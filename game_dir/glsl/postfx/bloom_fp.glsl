@@ -27,11 +27,11 @@ void main()
 	{
 		float lod = min(float(i), u_MipLod);
 		vec2 texSize = vec2(textureSize(u_ScreenMap, int(lod)));
-		vec4 sampleColor = SanitizeRadiance(textureBicubic(u_ScreenMap, var_TexCoord, lod, texSize));
+		vec4 sampleColor = textureBicubic(u_ScreenMap, var_TexCoord, lod, texSize);
 		tex += sampleColor * (i == 2 ? 0.1 : 0.05);
 	}
 		
-	tex += SanitizeRadiance(textureLod(u_ScreenMap, var_TexCoord, min(1.0, u_MipLod))) * 0.25;
+	tex += textureLod(u_ScreenMap, var_TexCoord, min(1.0, u_MipLod)) * 0.25;
 	
 	gl_FragColor = tex;
 }

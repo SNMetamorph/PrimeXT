@@ -212,16 +212,22 @@ and grazing-angle/secant guards in parallax mapping remove view-dependent
 undefined arithmetic at its sources. BRDF derivatives are evaluated before
 per-fragment early exits.
 
-Spatial filtering/metering discards invalid radiance components without imposing
-an HDR ceiling. Log-luminance reduction preserves negative finite values, and
-invalid exposure history recovers immediately. Gaussian accumulation normalizes
-its intermediate range to avoid overflow and driver reassociation; its scale
-also avoids denormal reciprocals on flush-to-zero GPUs. These are numerical
-safeguards, not a replacement for FP32 render targets.
+Postprocessing does not replace NaN/Inf radiance or exposure history with fallback
+values. That blanket sanitization was removed for an in-game comparison after
+the artifact disappeared: it could hide an unresolved upstream failure. The
+feedback-loop, tonemapper and view-dependent arithmetic fixes remain in place.
+This comparison isolates postprocess sanitization, not the individual source
+fixes; recurrence still needs checking in the original game scene after a
+restart. Only GLSL changes are needed relative to the fixed client library.
+
+Log-luminance reduction preserves negative finite values. Gaussian accumulation
+normalizes its intermediate range to avoid overflow and driver reassociation;
+its scale also avoids denormal reciprocals on flush-to-zero GPUs. These changes
+prevent numerical errors for valid input rather than replacing invalid results.
 
 The GPU regression reproduces NaN in the original tonemapper, then checks the
 fixed shoulder/high-HDR curve, bloom reduction/composition/additive passes at
-1x1, 2x1 and NPOT sizes, injected NaN/Inf radiance/history, signed log reduction,
+1x1, 2x1 and NPOT sizes, unmasked injected NaN/Inf in raw luminance, signed log reduction,
 extreme finite Gaussian input, and degenerate BRDF/cubemap/parallax directions.
 Normal-map, cubemap and parallax shader variants are compiled too. This harness
 tests production GLSL and the framebuffer algorithm, not the in-game renderer's
