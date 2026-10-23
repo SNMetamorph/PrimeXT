@@ -16,28 +16,22 @@ GNU General Public License for more details.
 #include "texfetch.h"
 
 uniform sampler2D	u_ScreenMap;
-uniform vec2		u_ScreenSizeInv;	// actually screensize
+uniform float		u_MipLod; // last allocated scene mip
 
 varying vec2		var_TexCoord;
 
 void main()
 {	
 	vec4 tex = vec4(0.0);	
-	vec2 texSize = floor(u_ScreenSizeInv * 0.5); 
-
-	tex += textureBicubic(u_ScreenMap, var_TexCoord, 2.0, texSize) * 2.0;
-	texSize = floor(texSize * 0.5);
-	tex += textureBicubic(u_ScreenMap, var_TexCoord, 3.0, texSize);
-	texSize = floor(texSize * 0.5);
-	tex += textureBicubic(u_ScreenMap, var_TexCoord, 4.0, texSize);
-	texSize = floor(texSize * 0.5);
-	tex += textureBicubic(u_ScreenMap, var_TexCoord, 5.0, texSize);
-	texSize = floor(texSize * 0.5);
-	tex += textureBicubic(u_ScreenMap, var_TexCoord, 6.0, texSize);
-	tex *= 0.2;		
+	for (int i = 2; i <= 6; ++i)
+	{
+		float lod = min(float(i), u_MipLod);
+		vec2 texSize = vec2(textureSize(u_ScreenMap, int(lod)));
+		vec4 sampleColor = SanitizeRadiance(textureBicubic(u_ScreenMap, var_TexCoord, lod, texSize));
+		tex += sampleColor * (i == 2 ? 0.1 : 0.05);
+	}
 		
-	tex += textureLod(u_ScreenMap, var_TexCoord, 1.0);	
-	tex *= 0.25;
+	tex += SanitizeRadiance(textureLod(u_ScreenMap, var_TexCoord, min(1.0, u_MipLod))) * 0.25;
 	
 	gl_FragColor = tex;
 }

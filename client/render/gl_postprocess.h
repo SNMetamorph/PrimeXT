@@ -22,6 +22,8 @@ public:
 	word	luminanceDownscaleShader;
 	word	blurMipShader;
 	word	bloomShader;
+	gl_drawbuffer_t *bloom_fbo;
+	TextureHandle bloom_texture;
 
 	TextureHandle	target_rgb[2];
 	float	blurFactor[2];

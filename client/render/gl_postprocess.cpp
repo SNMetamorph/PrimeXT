@@ -22,6 +22,22 @@ void CBasePostEffects::InitializeTextures()
 	InitTargetColor(0);
 	InitDepthOfField();
 	InitAutoExposure();
+
+	// Bloom composition must not overwrite any sampled scene mip.
+	GL_FreeDrawbuffer(bloom_fbo);
+	bloom_fbo = nullptr;
+	FREE_TEXTURE(bloom_texture);
+	bloom_texture = TextureHandle::Null();
+	if (CVAR_TO_BOOL(gl_hdr))
+	{
+		const int width = Q_max(1, glState.width / 2);
+		const int height = Q_max(1, glState.height / 2);
+		bloom_texture = CREATE_TEXTURE("*bloom_composite", width, height, NULL,
+			TF_COLORBUFFER | TF_HAS_ALPHA | TF_CLAMP | TF_HDR_RENDER_TARGET);
+		bloom_fbo = GL_AllocDrawbuffer("*bloom_composite_fbo", width, height, 1);
+		GL_AttachColorTextureToFBO(bloom_fbo, bloom_texture, 0);
+		GL_CheckFBOStatus(bloom_fbo);
+	}
 }
 
 void CBasePostEffects::InitializeShaders()
@@ -206,11 +222,16 @@ void CBasePostEffects::RenderAverageLuminance()
 		}
 
 		pglViewport(0, 0, w, h);
+		GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+		// The attached destination mip must not be accessible to sampling.
+		pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
 		pglBindFramebuffer(GL_FRAMEBUFFER_EXT, fbo->id);
 		RenderFSQ(glState.width, glState.height);
 	}
 
 	// restore GL state
+	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipCount - 1);
 	GL_CleanupAllTextureUnits();
 	pglViewport(0, 0, glState.width, glState.height);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
@@ -812,7 +833,12 @@ void RenderBloom()
 	int w = glState.width;
 	int h = glState.height;
 	glsl_program_t *shader = RI->currentshader;
-	const int mipCount = GL_TextureMipCount(w, h);
+	const int mipCount = tr.screen_hdr_fbo_mip_count + 1;
+	if (mipCount < 2)
+	{
+		post.End();
+		return;
+	}
 
 	// render and blur mips
 	for (int i = 0; i < (mipCount - 1); i++)
@@ -844,15 +870,18 @@ void RenderBloom()
 			}
 		}
 
+		pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i);
 		pglBindFramebuffer(GL_FRAMEBUFFER_EXT, tr.screen_hdr_fbo_mip[i]);
 		RenderFSQ(glState.width, glState.height);
 	}
 
-	w = glState.width / 2;
-	h = glState.height / 2;
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipCount - 1);
+	w = Q_max(1, glState.width / 2);
+	h = Q_max(1, glState.height / 2);
 
+	// Composite into a different texture, never into a mip we are sampling.
 	pglViewport(0, 0, w, h);
-	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, tr.screen_hdr_fbo_mip[0]);
+	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, post.bloom_fbo->id);
 	GL_BindShader(&glsl_programs[post.bloomShader]);
 
 	shader = RI->currentshader;
@@ -861,22 +890,21 @@ void RenderBloom()
 		uniform_t *u = &shader->uniforms[j];
 		switch (u->type)
 		{
-			case UT_SCREENSIZEINV:
-				u->SetValue((float)w, (float)h);	//actual screen size, not inverted
+			case UT_MIPLOD:
+				u->SetValue((float)(mipCount - 1));
 				break;
 		}
 	}
 	RenderFSQ(glState.width, glState.height);
 
-	// blend screen image & first mip together
+	// Add the independent composite to the scene base level.
 	pglViewport(0, 0, glState.width, glState.height);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
 	GL_BindShader(NULL);
+	GL_Bind(GL_TEXTURE0, post.bloom_texture);
 	GL_Blend(GL_TRUE);
 	pglBlendFunc(GL_ONE, GL_ONE);
-	pglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD, 1.0);
 	RenderFSQ(glState.width, glState.height);
-	pglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD, 0.0);
 	GL_Blend(GL_FALSE);
 	post.End();
 }

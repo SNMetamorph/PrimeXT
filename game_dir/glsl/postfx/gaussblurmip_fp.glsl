@@ -29,7 +29,7 @@ vec4 SampleScreenTexture(float offsetX, float offsetY)
 	vec2 texelSize = u_ScreenSizeInv;
 	vec2 coordOffset = vec2(offsetX, offsetY) * texelSize;
 	vec2 texCoords = clamp(var_TexCoord + coordOffset, u_TexCoordClamp.xy, u_TexCoordClamp.zw);
-	return textureLod(u_ScreenMap, texCoords, u_MipLod);
+	return SanitizeRadiance(textureLod(u_ScreenMap, texCoords, u_MipLod));
 }
 
 void main()
@@ -55,10 +55,18 @@ void main()
 	texSamples[7] = SampleScreenTexture(-1.0, -1.0);
 	texSamples[8] = SampleScreenTexture(1.0, -1.0);
 
-	vec4 outputColor;
-	outputColor = weight[0] * texSamples[0];
-	outputColor += weight[1] * (texSamples[1] + texSamples[2] + texSamples[3] + texSamples[4]);
-	outputColor += weight[2] * (texSamples[5] + texSamples[6] + texSamples[7] + texSamples[8]);	
+	// Normalize the sum's range. Drivers may reassociate weighted additions
+	// into weight * (a+b+c+d), overflowing for finite FP32 radiance.
+	vec4 scale = vec4(1.0);
+	for (int i = 0; i < 9; ++i) scale = max(scale, texSamples[i]);
+	// Keep reciprocal(scale) out of the denormal range on flush-to-zero GPUs.
+	scale *= 0.0625;
+	// These bounds apply only to normalized samples (whose maximum is 16),
+	// not to radiance; they also prevent unsafe compiler reassociation.
+	vec4 outputColor = weight[0] * clamp(texSamples[0] / scale, 0.0, 16.0);
+	for (int i = 1; i <= 4; ++i) outputColor += weight[1] * clamp(texSamples[i] / scale, 0.0, 16.0);
+	for (int i = 5; i <= 8; ++i) outputColor += weight[2] * clamp(texSamples[i] / scale, 0.0, 16.0);
+	outputColor *= scale;
 	
 	if (u_BloomFirstPass > 0) 
 	{

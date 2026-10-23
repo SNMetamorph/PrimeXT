@@ -50,20 +50,24 @@ float GetGradientFraction(float luminance, float limit, float slope)
 //    return source / (source + vec3(1.0));
 //}
 
-vec3 TonemapMGS5(vec3 source)
+float TonemapMGS5Channel(float source)
 {
     const float a = 0.6;
     const float b = 0.45333;
-    vec3 t = step(a, source);
-    vec3 f1 = source;
-    vec3 f2 = min(vec3(1.0), a + b - (b*b) / (f1 - a + b));
-    return mix(f1, f2, t);
+    // Keep even speculative shoulder evaluation away from its pole.
+    float shoulder = min(1.0, a + b - (b*b) / (max(source, a) - a + b));
+    return source < a ? source : shoulder;
+}
+
+vec3 TonemapMGS5(vec3 source)
+{
+    return vec3(TonemapMGS5Channel(source.r), TonemapMGS5Channel(source.g), TonemapMGS5Channel(source.b));
 }
 
 void main()
 {
     vec3 outputColor;
-    vec3 source = texture(u_ScreenMap, var_TexCoord).rgb;
+    vec3 source = SanitizeRadiance(texture(u_ScreenMap, var_TexCoord).rgb);
 
 #if defined( DEBUG_LUMINANCE )
     const float slope = 0.9;
@@ -73,6 +77,7 @@ void main()
     outputColor = ColorGradient(fraction);
 #else
     float exposure = texture(u_ColorMap, vec2(0.5)).r;
+	if (!IsFinite(exposure) || exposure <= 0.0) exposure = 1.0;
 	outputColor = TonemapMGS5(source * exposure); // tone compression with exposure
 #endif
     gl_FragColor = vec4(outputColor, 1.0);

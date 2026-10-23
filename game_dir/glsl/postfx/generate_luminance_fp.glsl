@@ -22,7 +22,7 @@ varying vec2		var_TexCoord;
 
 float GetLogLuminance(vec3 source)
 {
-	float lum = GetLuminance(source);
+	float lum = GetLuminance(SanitizeRadiance(source));
 	// Unlike L/(1+L), log2 stays distinguishable from its asymptote for large
 	// HDR values. Averaging it produces a geometric-mean exposure meter.
 	return log2(max(lum, 0.0001));
@@ -32,7 +32,7 @@ void main()
 {
 	float samples[4];
 	vec2 pixelOffset = u_ScreenSizeInv;
-	vec3 sourceColor = texture(u_ScreenMap, var_TexCoord).xyz;
+	vec3 sourceColor = SanitizeRadiance(texture(u_ScreenMap, var_TexCoord).xyz);
 	float weight = 1.05 - 0.2 * length(var_TexCoord - vec2(0.5, 0.5));
 
 	samples[0] = GetLogLuminance(weight * sourceColor);
