@@ -23,9 +23,11 @@ uniform sampler2D u_BRDFApproxMap;
 
 struct LightingData
 {
+	// PBR diffuse includes the per-light Fresnel/metalness weight, but not
+	// albedo/pi. This makes contributions additive without a deferred kD.
+	// Lighting debug modes retain unweighted incident illumination instead.
 	vec3 diffuse;
 	vec3 specular;
-	vec3 kD;
 };
 
 // used for spot/omni lights
@@ -120,12 +122,16 @@ vec3 ComputeSpecularIBL(vec3 N, vec3 V, vec3 albedo, vec3 prefilteredSample, Mat
 
 vec3 ComputeIndirectDiffuse(vec3 N, vec3 V, vec3 albedo, vec3 irradiance, MaterialData mat)
 {
+#if defined( APPLY_PBS ) && !defined( LIGHTMAP_DEBUG ) && !defined( LIGHTVEC_DEBUG )
 	vec3 F0 = mix(vec3(0.02), albedo, mat.metalness);
 	vec3 F = fresnelSchlickRoughness(max(dot(N, V), 0.0), F0, SmoothnessToRoughness(mat.smoothness));
     vec3 kS = F;
     vec3 kD = 1.0 - kS;
     kD *= 1.0 - mat.metalness;	  
     return kD * irradiance;
+#else
+	return irradiance;
+#endif
 }
 
 LightingData ComputeLightingBRDF(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 lightColor, MaterialData materialInfo)
@@ -151,9 +157,8 @@ LightingData ComputeLightingBRDF(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 light
 	
 	// kS is equal to Fresnel
 	vec3 kS = F;
-	// for energy conservation, the diffuse and specular light can't
-	// be above 1.0 (unless the surface emits light); to preserve this
-	// relationship the diffuse component (kD) should equal 1.0 - kS.
+	// Energy conservation bounds the reflected fractions, not HDR light
+	// intensity: the diffuse fraction is 1 - kS, excluding metals.
 	vec3 kD = vec3(1.0) - kS;
 	// multiply kD by the inverse metalness such that only non-metals 
 	// have diffuse lighting, or a linear blend if partly metal (pure metals
@@ -162,8 +167,12 @@ LightingData ComputeLightingBRDF(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 light
 
 	// scale light by NdotL
 	float NdotL = max(dot(N, L), 0.0);        
-	lighting.kD = kD;
 	lighting.diffuse = lightColor * NdotL;
+#if !defined( LIGHTMAP_DEBUG ) && !defined( LIGHTVEC_DEBUG )
+	// kD depends on this light's half-vector. Apply it before accumulation,
+	// rather than multiplying the sum by an undefined or last-light value.
+	lighting.diffuse *= kD;
+#endif
 	lighting.specular = specular * lightColor * materialInfo.specularIntensity * NdotL;
 	return lighting;
 }
@@ -177,7 +186,6 @@ LightingData ComputeLighting(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 lightColo
 #else
 	float NdotL = saturate( dot( N, L ));
 	float specular = pow(max(dot(N, normalize(V + L)), 0.0), 32.0);
-	lighting.kD = vec3(0.0);
 	lighting.diffuse = lightColor * NdotL;
 	lighting.specular = lightColor * NdotL * smoothness * specular;
 #endif
