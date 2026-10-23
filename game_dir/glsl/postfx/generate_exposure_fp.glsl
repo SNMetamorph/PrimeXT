@@ -62,9 +62,14 @@ void main()
 	else
 		currentAdaptRate = adaptRateToBright;
 
-	float t = clamp(u_TimeDelta * currentAdaptRate, 0.0, 1.0);
-	// Avoid cancellation in mix(1, ~1e-6, 1) on drivers that lower it to
-	// prev + (current - prev) * t. A completed transition must be exact.
-	float exposure = t >= 1.0 ? currentExposure : mix(prevExposure, currentExposure, t);
+	// InitAutoExposure writes zero to mark history as unset. Seed the first
+	// metered frame from the scene instead of adapting from an arbitrary EV.
+	float previous = prevExposure == 0.0 ? currentExposure : prevExposure;
+	// Adapt in photographic stops, not linear exposure multipliers: even a
+	// small remainder of exposure 1 overwhelms a bright scene needing 1e-7.
+	// The exponential time weight makes the response independent of FPS.
+	float t = 1.0 - exp(-max(u_TimeDelta, 0.0) * currentAdaptRate);
+	float logExposure = mix(log2(previous), log2(currentExposure), t);
+	float exposure = t >= 1.0 ? currentExposure : exp2(logExposure);
 	gl_FragColor = vec4(exposure, 0.0, 0.0, 0.0);
 }
