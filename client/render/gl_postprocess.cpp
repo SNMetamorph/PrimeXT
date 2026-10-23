@@ -300,6 +300,8 @@ void CBasePostEffects::InitAutoExposure()
 	const int texWidth = Q_min(1280, glState.width);
 	const int texHeight = Q_min(720, glState.height);
 	const int mipCount = GL_TextureMipCount(texWidth, texHeight);
+	// Exposure zero is an unset-history sentinel; the first metered frame
+	// initializes it from scene luminance in generate_exposure_fp.glsl.
 	const vec3_t colorBlack = vec3_t(0.0f, 0.0f, 0.0f);
 
 	if (avg_luminance_fbo)
