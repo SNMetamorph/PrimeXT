@@ -1,7 +1,8 @@
 // Windows OpenGL smoke test; requires a desktop GL 3.2+ compatibility driver.
 // cl /std:c++17 /EHsc /W4 tests\hdr_framebuffer_test.cpp /Fe:hdr_framebuffer_test.exe /link opengl32.lib user32.lib gdi32.lib
 // hdr_framebuffer_test.exe game_dir\glsl
-// Creates a hidden window and tests the actual production GLSL sources.
+// Creates a hidden window and tests HDR buffers and BRDF material lighting
+// using the actual production GLSL sources.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -146,7 +147,8 @@ std::string ShaderSourceFile(const std::filesystem::path &root, const char *name
 
 GLuint Compile(GLenum type, const std::string &source)
 {
-	const std::string header = "#version 130\n#define M_PI 3.14159265358979323846\n#define M_PI2 6.28318530717958647692\n";
+	const std::string header = "#version 130\n#define M_PI 3.14159265358979323846\n#define M_PI2 6.28318530717958647692\n"
+		+ std::string(type == FragmentShader ? "#define GLSL_SHADER_FRAGMENT\n" : "#define GLSL_SHADER_VERTEX\n");
 	const std::string text = header + source;
 	const char *pointer = text.c_str();
 	GLuint shader = CreateShader(type);
@@ -160,9 +162,10 @@ GLuint Compile(GLenum type, const std::string &source)
 	return shader;
 }
 
-GLuint Program(const std::filesystem::path &root, const std::string &fragment)
+GLuint Program(const std::filesystem::path &root, const std::string &fragment, const std::string &vertexSource = {})
 {
-	GLuint vertex = Compile(VertexShader, ShaderSourceFile(root, "postfx/generic_vp.glsl"));
+	GLuint vertex = Compile(VertexShader, vertexSource.empty()
+		? ShaderSourceFile(root, "postfx/generic_vp.glsl") : vertexSource);
 	GLuint pixel = Compile(FragmentShader, fragment);
 	GLuint program = CreateProgram();
 	AttachShader(program, vertex);
@@ -182,7 +185,7 @@ struct Texture
 {
 	GLuint id = 0;
 	GLenum target;
-	explicit Texture(GLenum format = Rgba32F, const float *data = nullptr, int samples = 0)
+	explicit Texture(GLenum format = Rgba32F, const float *data = nullptr, int samples = 0, int width = 1)
 		: target(samples ? TextureMultisample : GL_TEXTURE_2D)
 	{
 		glGenTextures(1, &id);
@@ -190,7 +193,7 @@ struct Texture
 		if (samples) TexImage2DMultisample(target, samples, format, 1, 1, GL_TRUE);
 		else
 		{
-			glTexImage2D(target, 0, format, 1, 1, 0, GL_RGBA, GL_FLOAT, data);
+			glTexImage2D(target, 0, format, width, 1, 0, GL_RGBA, GL_FLOAT, data);
 			glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 			glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 			glTexParameteri(target, GL_TEXTURE_WRAP_S, 0x812f); // CLAMP_TO_EDGE
@@ -250,6 +253,145 @@ std::array<float, 4> Readback(const Target &target)
 	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, value.data());
 	Check(glGetError() == GL_NO_ERROR, "OpenGL readback failed");
 	return value;
+}
+
+void TestBrushBrdf(const std::filesystem::path &root)
+{
+	const std::string vertex = R"GLSL(
+uniform vec2 u_TestWeights;
+uniform vec3 u_TestView;
+centroid varying vec2 var_TexDiffuse;
+centroid varying vec2 var_TexDetail;
+centroid varying vec2 var_TexGlobal;
+centroid varying vec3 var_TexLight0;
+centroid varying vec3 var_TexLight1;
+centroid varying vec3 var_ViewDir;
+centroid varying vec3 var_Position;
+varying vec3 var_Normal;
+void main()
+{
+    gl_Position = gl_Vertex;
+    var_TexDiffuse = var_TexDetail = var_TexGlobal = vec2(0.5);
+    var_TexLight0 = vec3(0.25, 0.5, u_TestWeights.x);
+    var_TexLight1 = vec3(0.75, 0.5, u_TestWeights.y);
+    var_ViewDir = u_TestView;
+    var_Position = vec3(0.0);
+    var_Normal = vec3(0.0, 0.0, 1.0);
+}
+)GLSL";
+	const float albedoPixel[] = {0.9f, 0.2f, 0.1f, 1};
+	const float hdrPixels[] = {0.25f, 0.25f, 0.25f, 1, 0.25f, 0.25f, 0.25f, 1};
+	const float ldrPixels[] = {1, 1, 1, 1, 1, 1, 1, 1};
+	const float directions[] = {0.5f, 0.5f, 1, 1, 0.0025f, 0.5f, 0.55f, 1};
+	const float diffuseMaterial[] = {0, 0, 1, 0}; // rough dielectric, specular disabled
+	const float metalMaterial[] = {0, 1, 1, 0};
+	Texture albedo(Rgba32F, albedoPixel), hdr(Rgb16F, hdrPixels, 0, 2);
+	Texture ldr(Rgba32F, ldrPixels, 0, 2), deluxe(Rgba32F, directions, 0, 2);
+	Texture dielectric(Rgba32F, diffuseMaterial), metal(Rgba32F, metalMaterial);
+	Target output;
+	const auto linear = [](float value) {
+		return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+	};
+	constexpr float pi = 3.14159265358979323846f;
+	std::array<float, 3> expected;
+	for (size_t channel = 0; channel < expected.size(); ++channel)
+		expected[channel] = 0.98f * linear(albedoPixel[channel]) / pi;
+	const std::string brush = ShaderSourceFile(root, "forward/scene_bmodel_fp.glsl");
+	const std::string styles = "#define APPLY_STYLE0\n#define APPLY_STYLE1\n";
+
+	const auto render = [&](GLuint program, const Texture &material, bool hdrInput,
+		float weight0 = 128, float weight1 = 0, bool grazingView = false) {
+		UseProgram(program);
+		BindTexture(albedo, 0);
+		BindTexture(hdrInput ? hdr : ldr, 1);
+		BindTexture(deluxe, 2);
+		BindTexture(material, 3);
+		Uniform1i(GetUniformLocation(program, "u_ColorMap"), 0);
+		Uniform1i(GetUniformLocation(program, "u_LightMap"), 1);
+		Uniform1i(GetUniformLocation(program, "u_DeluxeMap"), 2);
+		Uniform1i(GetUniformLocation(program, "u_GlossMap"), 3);
+		Uniform1f(GetUniformLocation(program, "u_HdrLightmapScale"), 4);
+		Uniform1f(GetUniformLocation(program, "u_LightGamma"), 1);
+		Uniform1f(GetUniformLocation(program, "u_Smoothness"), 0);
+		Uniform4f(GetUniformLocation(program, "u_RenderColor"), 1, 1, 1, 1);
+		Uniform2f(GetUniformLocation(program, "u_TestWeights"), weight0, weight1);
+		Uniform3f(GetUniformLocation(program, "u_TestView"), grazingView ? 0.995f : 0, 0, grazingView ? 0.1f : 1);
+		Draw(program, output);
+		return Readback(output);
+	};
+
+	for (bool hdrInput : {false, true})
+	{
+		const std::string mode = hdrInput ? "#define HDR_LIGHTMAP\n" : "";
+		for (bool directional : {false, true})
+		{
+			const std::string direction = directional ? "#define HAS_DELUXEMAP\n" : "";
+			GLuint program = Program(root, mode + direction + styles
+				+ "#define APPLY_PBS\n#define HAS_GLOSSMAP\n" + brush, vertex);
+			const auto color = render(program, dielectric, hdrInput);
+			for (size_t channel = 0; channel < expected.size(); ++channel)
+				Near(color[channel], expected[channel], "PBR must retain colored brush diffuse");
+			const auto conductor = render(program, metal, hdrInput);
+			for (size_t channel = 0; channel < 3; ++channel)
+				Near(conductor[channel], 0, "Metal must not acquire dielectric diffuse");
+			const auto dark = render(program, dielectric, hdrInput, 0, 0);
+			for (size_t channel = 0; channel < 3; ++channel)
+				Near(dark[channel], 0, "Empty lighting must be initialized to zero");
+			DeleteProgram(program);
+
+			program = Program(root, mode + direction + styles + "#define APPLY_PBS\n" + brush, vertex);
+			const auto defaultMaterial = render(program, dielectric, hdrInput);
+			for (size_t channel = 0; channel < expected.size(); ++channel)
+				Near(defaultMaterial[channel], expected[channel] + (directional ? 0.02f / (4 * pi) : 0),
+					"PBR default material must retain diffuse color beside its white specular");
+			DeleteProgram(program);
+
+			program = Program(root, mode + direction + styles + "#define HAS_GLOSSMAP\n" + brush, vertex);
+			const auto legacy = render(program, dielectric, hdrInput);
+			for (size_t channel = 0; channel < expected.size(); ++channel)
+				Near(legacy[channel], linear(albedoPixel[channel]), "Non-BRDF brush lighting regression");
+			DeleteProgram(program);
+
+			program = Program(root, mode + direction + styles
+				+ "#define APPLY_PBS\n#define HAS_GLOSSMAP\n#define LIGHTMAP_DEBUG\n" + brush, vertex);
+			const auto debug = render(program, metal, hdrInput);
+			for (size_t channel = 0; channel < 3; ++channel)
+				Near(debug[channel], 1, "Lightmap debug must show unweighted incident light");
+			DeleteProgram(program);
+		}
+	}
+
+	GLuint multiple = Program(root, styles
+		+ "#define HDR_LIGHTMAP\n#define HAS_DELUXEMAP\n#define APPLY_PBS\n#define HAS_GLOSSMAP\n" + brush, vertex);
+	const auto first = render(multiple, dielectric, true, 128, 0, true);
+	const auto second = render(multiple, dielectric, true, 0, 128, true);
+	const auto sum = render(multiple, dielectric, true, 128, 128, true);
+	for (size_t channel = 0; channel < 3; ++channel)
+		Near(sum[channel], first[channel] + second[channel], "Lightstyles must accumulate per-light Fresnel weights");
+	const float reversed[] = {directions[4], directions[5], directions[6], directions[7],
+		directions[0], directions[1], directions[2], directions[3]};
+	BindTexture(deluxe);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2, 1, GL_RGBA, GL_FLOAT, reversed);
+	const auto reordered = render(multiple, dielectric, true, 128, 128, true);
+	for (size_t channel = 0; channel < 3; ++channel)
+		Near(reordered[channel], sum[channel], "Lightstyle order must not change diffuse shading");
+	DeleteProgram(multiple);
+	std::cout << "PASS: colored PBR brush diffuse (HDR/LDR, directional/fallback), metals, debug, zero light and lightstyle additivity/order\n";
+
+	// All users of the shared LightingData contract must compile, including
+	// studio lightmaps/IBL and decals that previously had the same undefined kD.
+	for (const char *name : {"forward/scene_bmodel_fp.glsl", "forward/scene_studio_fp.glsl",
+		"forward/decal_bmodel_fp.glsl", "forward/decal_studio_fp.glsl",
+		"forward/light_bmodel_fp.glsl", "forward/light_studio_fp.glsl"})
+	{
+		for (const char *variant : {"", "#define HAS_DELUXEMAP\n#define SURFACE_LIGHTING\n#define APPLY_STYLE0\n"})
+		{
+			GLuint shader = Compile(FragmentShader, std::string("#define APPLY_PBS\n#define LIGHT_PROJ\n")
+				+ variant + ShaderSourceFile(root, name));
+			DeleteShader(shader);
+		}
+	}
+	std::cout << "PASS: shared BRDF contract compiles for brush/studio scenes, decals and dynamic lights\n";
 }
 }
 
@@ -344,6 +486,7 @@ int main(int argc, char **argv)
 		Near(Readback(scene)[0], 100000, "RGB16F lightmap decode into FP32", 0.001f);
 		std::cout << "PASS: scaled RGB16F lightmap restores >65504 in an FP32 render target\n";
 		for (GLuint program : {solid, meter, exposure, bloom, decode}) DeleteProgram(program);
+		TestBrushBrdf(root);
 	}
 	catch (const std::exception &error)
 	{
