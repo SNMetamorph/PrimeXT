@@ -70,7 +70,7 @@ void main( void )
 	vec4 result = vec4( 0.0 );
 	vec4 albedo = vec4( 0.0 );
 	MaterialData mat;
-	LightingData lighting;
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 
 #if defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION ) ||defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
 	mat3 tbnBasis = mat3(normalize(var_MatrixTBN[0]), normalize(var_MatrixTBN[1]), normalize(var_MatrixTBN[2]));
@@ -166,14 +166,14 @@ void main( void )
 #if defined( VERTEX_LIGHTING ) 
 // vertex lighting
 lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-lighting.diffuse += var_AmbientLight;
+lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #else 
 // virtual light source
 lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
 lighting.specular *= u_LightShade.y;
 lighting.diffuse *= u_LightShade.y;
-lighting.diffuse += var_AmbientLight;
+lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #endif
 #else // !LIGHTING_FALLBACK
@@ -187,7 +187,7 @@ lighting.diffuse += var_AmbientLight;
 #endif // SURFACE_LIGHTING
 
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse; // apply diffuse/ambient lighting
 #endif

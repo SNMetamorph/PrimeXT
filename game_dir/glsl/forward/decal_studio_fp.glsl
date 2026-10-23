@@ -49,7 +49,7 @@ varying vec3	var_Position;
 void main( void )
 {
 	MaterialData mat;
-	LightingData lighting;
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 	vec2 vecTexCoord = var_TexDiffuse.xy;
 	vec3 V = normalize( var_ViewDir );
 	if( bool( gl_FrontFacing )) {
@@ -99,8 +99,6 @@ void main( void )
 #endif // HAS_GLOSSMAP
 
 #if !defined( LIGHTING_FULLBRIGHT )
-	lighting.specular = vec3( 0.0 );
-	lighting.diffuse = vec3( 0.0 );
 
 	vec3 L = normalize( var_LightDir );
 #if defined( LIGHTVEC_DEBUG )
@@ -109,19 +107,19 @@ void main( void )
 #if defined( HAS_NORMALMAP )
 #if defined( VERTEX_LIGHTING )
 	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-	lighting.diffuse += var_AmbientLight;
+	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #else
 	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
 	lighting.specular *= u_LightShade.y;
 	lighting.diffuse *= u_LightShade.y;
-	lighting.diffuse += var_AmbientLight;
+	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #endif
 #else // !HAS_NORMALMAP
-	lighting.diffuse = var_AmbientLight + var_DiffuseLight;
+	lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight + var_DiffuseLight, mat);
 #endif // HAS_NORMALMAP
 #endif // LIGHTVEC_DEBUG
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse; // apply diffuse/ambient lighting
 #endif

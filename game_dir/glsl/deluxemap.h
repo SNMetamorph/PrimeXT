@@ -49,7 +49,7 @@ void ApplyLightStyle( const vec3 lminfo, const vec3 N, const vec3 V, const vec4 
 
 #else // !HAS_DELUXEMAP
 	// fallback for old maps without deluxedata
-	lighting.diffuse += lightmap; 
+	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, lightmap, mat);
 	return;
 #endif // HAS_DELUXEMAP
 }
