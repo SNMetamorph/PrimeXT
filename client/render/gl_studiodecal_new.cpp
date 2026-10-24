@@ -839,6 +839,9 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 	mstudiomaterial_t *mat = &RI->currentmodel->materials[pskinref[pMesh->skinref]];
 	bool hasNormalmap = texinfo->gl_normalmap_id != tr.normalmapTexture;
 	bool hasHeightmap = texinfo->gl_heightmap_id != tr.whiteTexture;
+	const bool directionalLighting = FBitSet(world->features, WORLD_HAS_DELUXEMAP)
+		|| (world->hdrProbes && CVAR_TO_BOOL(gl_hdr)
+			&& !FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY));
 
 	if (tr.fogEnabled && !RP_CUBEPASS())
 		GL_AddShaderDirective( options, "APPLY_FOG_EXP" );
@@ -885,14 +888,14 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 		GL_AddShaderDirective( options, "COMPUTE_TBN" );
  
 	// deluxemap required
-	if( CVAR_TO_BOOL( cv_bump ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && hasNormalmap)
+	if( CVAR_TO_BOOL( cv_bump ) && directionalLighting && hasNormalmap)
 	{
 		GL_AddShaderDirective( options, "HAS_NORMALMAP" );
 		GL_EncodeNormal( options, mat->gl_normalmap_id );
 	}
 
 	// deluxemap required
-	if( CVAR_TO_BOOL( cv_specular ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && texinfo->gl_specular_id != tr.blackTexture )
+	if( CVAR_TO_BOOL( cv_specular ) && directionalLighting && texinfo->gl_specular_id != tr.blackTexture )
 		GL_AddShaderDirective( options, "HAS_GLOSSMAP" );
 
 	if( m_pStudioHeader->numbones == 1 )
@@ -1699,6 +1702,12 @@ void CStudioModelRenderer :: SetDecalUniforms( studiodecal_t *pDecal )
 			break;
 		case UT_AMBIENTCUBE:
 			u->SetValue( &light->ambient[0][0], 6 );
+			break;
+		case UT_HDRPROBESH:
+			u->SetValue(&light->hdrProbeSH[0][0], 9);
+			break;
+		case UT_HDRPROBEENABLED:
+			u->SetValue(light->hasHdrProbes ? 1 : 0);
 			break;
 		case UT_LERPFACTOR:
 			u->SetValue( inst->lerpFactor );

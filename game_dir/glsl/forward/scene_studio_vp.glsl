@@ -71,7 +71,7 @@ varying vec3	var_TexLight3;
 varying vec3	var_WorldNormal;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 varying mat3	var_MatrixTBN;
 #endif
 
@@ -200,7 +200,7 @@ void main( void )
 	var_WorldNormal = srcN;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( APPLY_PBS ) || defined( REFLECTION_CUBEMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 	var_MatrixTBN = tbn;
 #endif
 }

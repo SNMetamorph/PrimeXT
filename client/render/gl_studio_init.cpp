@@ -420,6 +420,7 @@ void CStudioModelRenderer :: DestroyInstance( word handle )
 	if( inst->m_pJiggleBones != NULL )
 		delete inst->m_pJiggleBones;
 	inst->m_pJiggleBones = NULL;
+	R_FreeHdrProbeQuery(inst->hdrProbeQuery);
 
 	m_ModelInstances.Remove( handle );
 }
@@ -467,12 +468,14 @@ void CStudioModelRenderer :: ClearInstanceData( bool create )
 		m_pModelInstance->m_DecalList.Purge();
 		m_pModelInstance->m_pJiggleBones = NULL;
 		m_pModelInstance->materials = NULL;
+		m_pModelInstance->hdrProbeQuery = nullptr;
 	}
 	else
 	{
 		if( m_pModelInstance->m_pJiggleBones != NULL )
 			delete m_pModelInstance->m_pJiggleBones;
 		m_pModelInstance->m_pJiggleBones = NULL;
+		R_FreeHdrProbeQuery(m_pModelInstance->hdrProbeQuery);
 		PurgeDecals( m_pModelInstance );
 	}
 

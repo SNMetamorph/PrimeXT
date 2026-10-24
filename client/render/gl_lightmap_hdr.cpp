@@ -9,6 +9,7 @@
 #include "gl_world.h"
 #include "gl_cvars.h"
 #include "bsp_extdata.h"
+#include "hdr_probe_field.h"
 #include "filesystem_utils.h"
 
 const uint16_t *R_HdrLightmapSamples(const msurface_t *surf)
@@ -70,6 +71,30 @@ static bool Mod_ReadHdrLightmaps(const uint8_t *data, size_t size, size_t ldrSiz
 	std::vector<ChunkView> chunks;
 	if (!Parse(data, size, chunks))
 		return false;
+	// Load independent extensions before validating lightmap bindings. A bad
+	// HPRB must not disable a valid HLMP (and vice versa).
+	const ChunkView *probes = nullptr;
+	bool duplicateProbes = false;
+	for (const ChunkView &chunk : chunks)
+	{
+		if (chunk.type != HdrProbes::Chunk) continue;
+		if (probes) duplicateProbes = true;
+		probes = &chunk;
+	}
+	if (probes)
+	{
+		HdrProbes::Field field;
+		if (!duplicateProbes && HdrProbes::Parse(*probes, field)
+			&& field.faceCount == uint32_t(worldmodel->numsurfaces)
+			&& field.leafCount == uint32_t(world->totalleafs))
+		{
+			R_FreeHdrProbes();
+			world->hdrProbes = new HdrProbes::Field(std::move(field));
+			ALERT(at_aiconsole, "Loaded %u HDR SH probes, %u spatial nodes\n",
+				unsigned(world->hdrProbes->probes.size()), unsigned(world->hdrProbes->nodes.size()));
+		}
+		else ALERT(at_warning, "Invalid or unsupported HDR probes; using legacy studio lighting\n");
+	}
 	const ChunkView *lighting = nullptr;
 	for (const ChunkView &chunk : chunks)
 	{

@@ -48,6 +48,9 @@ varying vec3	var_LightDir;
 varying vec3	var_ViewDir;
 varying vec3	var_Normal;
 varying vec3	var_Position;
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+varying mat3 var_HdrProbeTBN;
+#endif
 
 #if defined( REFLECTION_CUBEMAP )
 varying vec3	var_WorldNormal;
@@ -64,6 +67,9 @@ void main( void )
 
 	// compute TBN
 	mat3 tbn = ComputeTBN( boneMatrix );
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+	var_HdrProbeTBN = tbn;
+#endif
 	vec3 srcV = ( u_ViewOrigin - worldpos.xyz );
 	vec3 srcL = u_LightDir;
 	vec3 srcN = tbn[2];

@@ -382,6 +382,7 @@ private:
 		mstudiolight_t		oldlight;
 		mstudiolight_t		newlight;
 		mstudiolight_t		light;		// cached light values
+		HdrProbes::Query *hdrProbeQuery;
 
 		float			lighttimecheck;
 		bool			light_update;
