@@ -29,6 +29,12 @@ struct BakedProbe
 std::vector<BakedProbe> baked;
 std::vector<Bounds> emptyLeaves, surfaces;
 unsigned skipped = 0;
+struct Placements
+{
+	std::array<Point,8> positions;
+	uint32_t valid = 0;
+};
+std::map<std::array<float,4>,Placements> placements;
 
 Point FromVector(const vec3_t v) { return {v[0], v[1], v[2]}; }
 float DirectScale() { return g_hdr_scale * (g_lightbalance ? g_direct_scale : 1.0f); }
@@ -72,11 +78,43 @@ bool ValidPosition(Point p)
 	return true;
 }
 
+const Placements &BlockPlacements(const Cell &cell)
+{
+	const std::array<float,4> key = {cell.origin.x,cell.origin.y,cell.origin.z,cell.edge};
+	auto found = placements.find(key);
+	if (found != placements.end()) return found->second;
+	Placements result;
+	const float step = cell.edge * 0.5f;
+	for (unsigned i = 0; i < 8; ++i)
+	{
+		Point p = cell.origin + Point{0.25f+0.5f*(i&1),0.25f+0.5f*((i>>1)&1),0.25f+0.5f*((i>>2)&1)}*cell.edge;
+		const Point logical = p;
+		bool valid = field.coverage.Contains(p) && ValidPosition(p);
+		// Placement never moves a valid probe through a wall. Invalid points
+		// are searched only within their own subcell, exactly as during emission.
+		for (unsigned candidate = 0; !valid && candidate < 8; ++candidate)
+		{
+			p = logical+Point{candidate&1 ? 1.0f : -1.0f,candidate&2 ? 1.0f : -1.0f,
+				candidate&4 ? 1.0f : -1.0f}*(step*0.25f);
+			valid = field.coverage.Contains(p) && ValidPosition(p);
+		}
+		if (valid) { result.valid |= 1u<<i; result.positions[i] = p; }
+	}
+	return placements.emplace(key,result).first->second;
+}
+
+uint32_t CountProbes(const Cell &cell)
+{
+	const uint32_t mask = BlockPlacements(cell).valid;
+	uint32_t count = 0;
+	for (unsigned i = 0; i < 8; ++i) if (mask & (1u<<i)) ++count;
+	return count;
+}
+
 bool EmitBlock(const GridBuilder &grid, uint32_t cellIndex)
 {
 	const Cell &cell = grid.cells[cellIndex];
 	if (!cell.active) return false;
-	const Point origin = cell.origin;
 	const float edge = cell.edge;
 	const uint32_t index = uint32_t(field.nodes.size());
 	Node node;
@@ -100,24 +138,15 @@ bool EmitBlock(const GridBuilder &grid, uint32_t cellIndex)
 	}
 	else
 	{
+		const Placements &block = BlockPlacements(cell);
 		// A leaf brick has 2x2x2 cell-centered probes. Overlapping compact
 		// supports cross brick/LOD boundaries without changing a nearest-k set.
 		for (unsigned i = 0; i < 8; ++i)
 		{
-			Point p = origin + Point{0.25f + 0.5f*(i&1), 0.25f + 0.5f*((i>>1)&1), 0.25f + 0.5f*((i>>2)&1)} * edge;
-			const Point logical = p;
-			bool valid = field.coverage.Contains(p) && ValidPosition(p);
-			// Search only within this sample's own subcell. This is placement
-			// of an invalid sample, never movement of a valid one through a wall.
-			for (unsigned candidate = 0; !valid && candidate < 8; ++candidate)
-			{
-				p = logical + Point{candidate&1 ? 1.0f : -1.0f, candidate&2 ? 1.0f : -1.0f,
-					candidate&4 ? 1.0f : -1.0f} * (step * 0.25f);
-				valid = field.coverage.Contains(p) && ValidPosition(p);
-			}
-			if (!valid) { ++skipped; continue; }
+			if (!(block.valid & (1u<<i))) { ++skipped; continue; }
+			const Point p = block.positions[i];
 			if (field.probes.size() >= unsigned(g_hdrprobe_budget))
-				COM_FatalError("HDR probes: budget %d exceeded; increase -hdrprobe-budget or probe spacing\n", g_hdrprobe_budget);
+				COM_FatalError("Internal error: HDR probe grid exceeded its reserved budget\n");
 			Probe probe;
 			probe.position = p;
 			probe.radius = step * 1.75f;
@@ -257,10 +286,10 @@ void GatherRadiance(Point position, int rays, BakedProbe &out, int thread)
 	if (out.styles.empty()) out.styles[0] = {}; // a valid black probe is not missing data
 }
 
-bool LightingError(const Cell &cell)
+float LightingError(const Cell &cell)
 {
 	const Point center = cell.origin + Point{cell.edge,cell.edge,cell.edge}*0.5f;
-	if (!ValidPosition(center)) return true;
+	if (!ValidPosition(center)) return std::numeric_limits<float>::infinity();
 	BakedProbe measured;
 	const int rays = std::min(g_hdrprobe_rays,64);
 	GatherRadiance(center,rays,measured,0);
@@ -268,7 +297,7 @@ bool LightingError(const Cell &cell)
 	for (unsigned i = 0; i < 8; ++i)
 	{
 		const Point point = cell.origin + Point{0.25f+0.5f*(i&1),0.25f+0.5f*((i>>1)&1),0.25f+0.5f*((i>>2)&1)}*cell.edge;
-		if (!ValidPosition(point)) return true;
+		if (!ValidPosition(point)) return std::numeric_limits<float>::infinity();
 		BakedProbe corner;
 		GatherRadiance(point,rays,corner,0);
 		for (const auto &entry : corner.styles) predicted[entry.first].Add(entry.second,0.125f);
@@ -276,6 +305,7 @@ bool LightingError(const Cell &cell)
 	// Check every style separately so an off/switchable light cannot be
 	// hidden by a much brighter contribution in the default style.
 	for (const auto &entry : measured.styles) predicted[entry.first];
+	float worst = 0;
 	for (const auto &entry : predicted)
 	{
 		const SH &actual = measured.styles[entry.first];
@@ -287,9 +317,9 @@ bool LightingError(const Cell &cell)
 			energy += double(actual.c[i][c])*actual.c[i][c];
 		}
 		// Absolute floor avoids refining numerical noise in nearly black areas.
-		if (std::sqrt(error) > 0.01f + g_hdrprobe_error * std::sqrt(energy)) return true;
+		worst = std::max(worst,float(std::sqrt(error)/(0.01+g_hdrprobe_error*std::sqrt(energy))));
 	}
-	return false;
+	return worst;
 }
 
 void BakeProbe(int index, int thread)
@@ -319,7 +349,7 @@ void ComputeHdrProbes()
 {
 	if (!g_hdr || !g_hdrprobes || g_compatibility_mode == CompatibilityMode::GoldSrc) return;
 	field = {};
-	emptyLeaves.clear(); surfaces.clear(); skipped = 0;
+	emptyLeaves.clear(); surfaces.clear(); placements.clear(); skipped = 0;
 	field.faceCount = g_numfaces;
 	field.leafCount = g_numleafs;
 	field.minStep = g_hdrprobe_min_step;
@@ -355,28 +385,51 @@ void ComputeHdrProbes()
 	Msg("Building HDR probe grid (step %g..%g, budget %d)\n", double(g_hdrprobe_min_step), double(g_hdrprobe_max_step), g_hdrprobe_budget);
 	GridBuilder grid;
 	grid.minStep = g_hdrprobe_min_step; grid.maxStep = g_hdrprobe_max_step;
+	grid.probeLimit = uint32_t(g_hdrprobe_budget);
+	grid.probeCounter = CountProbes;
 	if (!grid.Build(field.coverage,emptyLeaves,surfaces))
-		COM_FatalError("HDR probes: adaptive tree limit exceeded; increase -hdrprobe-minstep\n");
+	{
+		if (grid.failure == GridFailure::ProbeBudget)
+			COM_FatalError("HDR probes: coarsest grid at step <= %g requires %u valid probes, budget is %d; increase -hdrprobe-maxstep or -hdrprobe-budget\n",
+				double(g_hdrprobe_max_step),grid.ProbeCount(),g_hdrprobe_budget);
+		COM_FatalError("HDR probes: coarse coverage exceeds tree limits; increase -hdrprobe-maxstep\n");
+	}
+	Msg("HDR probes: geometry grid reserves %u valid probes in %u cells\n",grid.ProbeCount(),unsigned(grid.cells.size()));
+	if (grid.deferredGeometry)
+		Msg("^3Warning:^7 HDR probes: %u geometry refinements deferred by probe/tree budget; some regions retain coarser spacing\n",grid.deferredGeometry);
 	std::vector<bool> checked;
 	for (;;)
 	{
 		checked.resize(grid.cells.size(),false);
 		std::vector<uint32_t> refine;
+		std::vector<std::pair<float,uint32_t>> priorities;
 		for (uint32_t i = 0; i < grid.cells.size(); ++i)
 		{
 			const Cell &cell = grid.cells[i];
 			if (checked[i] || !cell.active || cell.divided || cell.edge*0.5f <= g_hdrprobe_min_step) continue;
 			checked[i] = true;
-			if (LightingError(cell)) refine.push_back(i);
+			const float error = LightingError(cell);
+			if (error > 1) priorities.push_back({error,i});
 		}
+		std::sort(priorities.begin(),priorities.end(),[](const auto &a, const auto &b) {
+			return a.first != b.first ? a.first > b.first : a.second < b.second;
+		});
+		for (const auto &priority : priorities) refine.push_back(priority.second);
 		if (refine.empty()) break;
-		Msg("HDR probes: refining %u blocks by lighting error\n",unsigned(refine.size()));
-		if (!grid.RefineCells(refine)) COM_FatalError("HDR probes: lighting refinement exceeded tree limit\n");
+		const uint32_t accepted = grid.RefineWithinBudget(refine);
+		Msg("HDR probes: refined %u/%u blocks by lighting error, %u/%d probes reserved (including 2:1 balance)\n",
+			accepted,unsigned(refine.size()),grid.ProbeCount(),g_hdrprobe_budget);
+		if (accepted < refine.size())
+			Msg("^3Warning:^7 HDR probes: lighting error target not met in %u requested blocks; retaining valid coarser probes\n",unsigned(refine.size())-accepted);
+		if (!accepted) break;
 	}
 	EmitBlock(grid,0);
+	if (field.probes.size() != grid.ProbeCount())
+		COM_FatalError("Internal error: HDR probe placement changed after grid budgeting\n");
 	if (field.probes.empty())
 	{
 		Msg("HDR probes: no valid sample positions; no HPRB chunk written\n");
+		placements.clear();
 		return;
 	}
 	baked.clear(); baked.resize(field.probes.size());
@@ -395,5 +448,5 @@ void ComputeHdrProbes()
 	SetPrimeXTChunk(Chunk, Version, bytes.data(), bytes.size());
 	Msg("HDR probes: %u probes, %u nodes, %u style sets, %u rejected positions, %s\n",
 		unsigned(field.probes.size()),unsigned(field.nodes.size()),unsigned(field.styles.size()),skipped,Q_memprint(bytes.size()));
-	field = {}; baked.clear(); emptyLeaves.clear(); surfaces.clear();
+	field = {}; baked.clear(); emptyLeaves.clear(); surfaces.clear(); placements.clear();
 }
