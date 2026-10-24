@@ -164,6 +164,10 @@ subsequent renderer-side photometric work.
 
 ## Verification
 
+HDR SH probes for non-static studio models are documented separately in
+[hdr-probes.md](hdr-probes.md). Their `HPRB` chunk shares the PXED container but
+does not replace the legacy LDR ambient-cube lump or the `HLMP` payload.
+
 ### Framebuffer precision and exposure
 
 Lightmaps remain scaled RGB16F, but **unscaled HDR render targets use RGBA32F**

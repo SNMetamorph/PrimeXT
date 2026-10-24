@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "../common/spherical_harmonics.h"
 
 namespace
 {
@@ -257,6 +258,90 @@ std::array<float, 4> Readback(const Target &target)
 	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, value.data());
 	Check(glGetError() == GL_NO_ERROR, "OpenGL readback failed");
 	return value;
+}
+
+void TestHdrProbeShaders(const std::filesystem::path &root)
+{
+	const std::string include = ShaderSourceFile(root,"hdr_probes.h");
+	GLuint program = Program(root, include
+		+ "uniform vec3 u_TestNormal; void main() { gl_FragColor = vec4(HdrProbeIrradiance(u_TestNormal),1); }");
+	UseProgram(program);
+	SphericalHarmonics::RGB sh;
+	for (unsigned i = 0; i < 9; ++i)
+	{
+		sh.c[i][0] = i == 0 ? 1e6f : (i & 1 ? -10000.0f : 20000.0f);
+		sh.c[i][1] = i == 0 ? 250000.0f : 5000.0f * float(i);
+		sh.c[i][2] = i == 0 ? 50000.0f : -3000.0f * float(i);
+		const std::string name = "u_HdrProbeSH[" + std::to_string(i) + "]";
+		Uniform3f(GetUniformLocation(program,name.c_str()),sh.c[i][0],sh.c[i][1],sh.c[i][2]);
+	}
+	Target output;
+	for (unsigned i = 0; i < 100; ++i)
+	{
+		float n[3], expected[3];
+		SphericalHarmonics::SphereDirection(i,100,n);
+		sh.Irradiance(n,expected);
+		Uniform3f(GetUniformLocation(program,"u_TestNormal"),n[0],n[1],n[2]);
+		Draw(program,output);
+		const auto pixel = Readback(output);
+		for (unsigned c = 0; c < 3; ++c) Near(pixel[c],expected[c],"CPU/GLSL SH9 irradiance mismatch",0.001f);
+	}
+	DeleteProgram(program);
+	// Render complete studio/decal fragment shaders with the HDR branch both
+	// enabled and disabled, not just the SH helper in isolation.
+	const float albedo[] = {0.9f,0.2f,0.1f,1};
+	Texture color(Rgba32F,albedo);
+	const auto linear = [](float v) { return v <= 0.04045f ? v/12.92f : std::pow((v+0.055f)/1.055f,2.4f); };
+	for (bool decal : {false,true})
+	{
+		const std::string fragment = ShaderSourceFile(root,decal ? "forward/decal_studio_fp.glsl" : "forward/scene_studio_fp.glsl");
+		const std::string vertex = std::string("varying ") + (decal ? "vec4" : "vec2") + R"GLSL( var_TexDiffuse;
+varying vec2 var_TexDetail;
+varying vec3 var_AmbientLight, var_DiffuseLight, var_LightDir, var_ViewDir, var_Normal, var_Position;
+void main() {
+ gl_Position = gl_Vertex;
+)GLSL" + (decal ? "var_TexDiffuse = vec4(0.5);" : "var_TexDiffuse = vec2(0.5);") + R"GLSL(
+ var_TexDetail = vec2(0.5); var_AmbientLight = vec3(0.25); var_DiffuseLight = vec3(0);
+ var_LightDir = var_ViewDir = vec3(0,0,1); var_Normal = vec3(0,0,-1); var_Position = vec3(0);
+})GLSL";
+		GLuint scene = Program(root,fragment,vertex);
+		UseProgram(scene);
+		BindTexture(color);
+		Uniform1i(GetUniformLocation(scene,decal ? "u_DecalMap" : "u_ColorMap"),0);
+		Uniform4f(GetUniformLocation(scene,"u_RenderColor"),1,1,1,1);
+		Uniform1f(GetUniformLocation(scene,"u_RenderAlpha"),1);
+		Uniform2f(GetUniformLocation(scene,"u_LightShade"),1,1);
+		for (unsigned i = 0; i < 9; ++i)
+		{
+			const std::string name = "u_HdrProbeSH["+std::to_string(i)+"]";
+			const float value = i == 0 ? 1e5f*std::sqrt(4*SphericalHarmonics::Pi) : 0;
+			Uniform3f(GetUniformLocation(scene,name.c_str()),value,value,value);
+		}
+		for (int enabled : {0,1})
+		{
+			Uniform1i(GetUniformLocation(scene,"u_HdrProbeEnabled"),enabled);
+			Draw(scene,output);
+			const auto pixel = Readback(output);
+			for (unsigned c = 0; c < 3; ++c)
+				Near(pixel[c],(decal ? albedo[c] : linear(albedo[c]))*(enabled ? 1e5f : 0.25f),"Studio/decal HDR units or LDR fallback changed",0.001f);
+		}
+		DeleteProgram(scene);
+	}
+	for (const char *shader : {"scene_studio", "decal_studio"})
+	{
+		const std::string name = std::string("forward/") + shader;
+		const std::string vertex = ShaderSourceFile(root,(name+"_vp.glsl").c_str());
+		const std::string fragment = ShaderSourceFile(root,(name+"_fp.glsl").c_str());
+		for (const char *variant : {"", "#define APPLY_PBS\n", "#define HAS_NORMALMAP\n#define COMPUTE_TBN\n",
+			"#define APPLY_PBS\n#define HAS_NORMALMAP\n#define COMPUTE_TBN\n#define PARALLAX_OCCLUSION\n",
+			"#define VERTEX_LIGHTING\n", "#define LIGHTING_FULLBRIGHT\n"})
+		{
+			const std::string defines = std::string("#define MAXSTUDIOBONES 1\n#define MAX_LIGHTSTYLES 256\n") + variant;
+			GLuint linked = Program(root,defines+fragment,defines+vertex);
+			DeleteProgram(linked);
+		}
+	}
+	std::cout << "PASS: HDR SH9 CPU/GPU parity and linked studio/decal variants (BRDF, normal maps, parallax, LDR/static/fullbright)\n";
 }
 
 void TestExposureAdaptation(const std::filesystem::path &root)
@@ -721,6 +806,7 @@ int main(int argc, char **argv)
 		TestBrushBrdf(root);
 		TestNumericalSafety(root);
 		TestExposureAdaptation(root);
+		TestHdrProbeShaders(root);
 	}
 	catch (const std::exception &error)
 	{
