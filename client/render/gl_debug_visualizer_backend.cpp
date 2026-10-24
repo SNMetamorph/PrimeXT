@@ -21,6 +21,7 @@ GNU General Public License for more details.
 #include <algorithm>
 #include <cmath>
 #include <variant>
+#include "gl_debug_batch.h"
 
 #define MAX_DEBUG_VBO_SIZE (64 * 1024)
 
@@ -182,11 +183,17 @@ void CDebugVisualizerBackend::RenderPrimitives(const std::vector<SVertex> &verts
 	if (verts.empty())
 		return;
 
+	ASSERT(topology == GL_TRIANGLES || topology == GL_LINES);
+	const size_t verticesPerPrimitive = topology == GL_TRIANGLES ? 3 : 2;
+	ASSERT(verts.size() % verticesPerPrimitive == 0);
 	size_t offset = 0;
 	while (offset < verts.size())
 	{
-		const size_t kBatchLimit = MAX_DEBUG_VBO_SIZE;
-		size_t drawCount = std::min(kBatchLimit, verts.size() - offset);
+		// glDrawArrays discards incomplete primitives. Advancing by 65536
+		// would start the next triangle batch in the middle of a triangle and
+		// connect unrelated box faces/probes. Split only on primitive boundaries.
+		const size_t drawCount = DebugDraw::BatchVertexCount(verts.size() - offset, MAX_DEBUG_VBO_SIZE, verticesPerPrimitive);
+		if (!drawCount) break;
 
 		pglBufferSubDataARB(GL_ARRAY_BUFFER_ARB, 0, drawCount * sizeof(SVertex), verts.data() + offset);
 		pglDrawArrays(topology, 0, drawCount);
