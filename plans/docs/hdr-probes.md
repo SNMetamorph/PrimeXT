@@ -20,7 +20,7 @@ pxrad -hdr -hdrprobe-minstep 32 -hdrprobe-maxstep 128 -hdrprobe-rays 256 map.bsp
 | Option | Default | Meaning |
 |---|---:|---|
 | `-nohdrprobes` | off | Keep HDR lightmaps but omit HDR probes |
-| `-hdrprobe-minstep` | 32 | Finest probe spacing in engine units; minimum 4 |
+| `-hdrprobe-minstep` | 32 | Target finest probe spacing in engine units; minimum 4 |
 | `-hdrprobe-maxstep` | 128 | Coarsest spacing; at least minstep, at most 4096 |
 | `-hdrprobe-rays` | 256 | Spherical radiance samples per probe, 64–4096 |
 | `-hdrprobe-budget` | 32768 | Maximum probes, up to 131072 |
@@ -28,8 +28,18 @@ pxrad -hdr -hdrprobe-minstep 32 -hdrprobe-maxstep 128 -hdrprobe-rays 256 map.bsp
 
 The existing `-lightprobesamples` and `-lightprobeepsilon` still control **LDR**
 ambient cubes only. The visibility bake uses five rays per angular bin,
-independently of the radiance ray count. Budget/structural overflow is an
-explicit compiler error, not silent truncation of probes.
+independently of the radiance ray count. Probe budgeting happens while building
+the grid, not after unbounded refinement. The compiler first establishes coarse
+coverage at `maxstep`, then spends remaining capacity on geometry and lighting
+refinement. Reservations count actual valid placements, including all required
+2:1 balancing splits. An over-budget refinement is rolled back atomically;
+coarser probes remain and a warning reports the unmet quality target. This is
+not truncation of the probe array or removal of arbitrary regions.
+
+If even the **coarsest coverage** exceeds the budget, compilation still fails,
+but reports its required valid-probe count and suggests increasing
+`-hdrprobe-maxstep` or `-hdrprobe-budget`. `minstep` is a refinement target, not a
+promise that every surface can reach that spacing within a finite budget.
 
 A full rebake removes stale `HPRB`, including when `-hdr` is omitted or probes
 are disabled. `-onlylights` preserves existing baked data. GoldSrc compatibility
@@ -86,7 +96,9 @@ specular lights. SH9 itself is a low-frequency approximation.
 static model bounds and distance/overlap with geometry. A deterministic pilot
 pass compares center SH with the mean of eight interior measurements, separately
 for each style/category. It uses up to 64 common spherical directions, an
-absolute noise floor of 0.01, and the configured relative error. This is a
+absolute noise floor of 0.01, and the configured relative error. Lighting requests
+are prioritized by error, with deterministic cell-index tie breaking. Failed
+batches are subdivided to accept the highest-priority requests that fit. This is a
 heuristic error estimate, not a rigorous bound over every position.
 
 Face/edge/corner neighbors are balanced to 2:1 after geometry and lighting
@@ -198,12 +210,13 @@ discarding valid lightmaps. Per-probe base storage is 28+1024 bytes plus
 
 - `tests/hdr_probe_test.cpp`: standalone CPU/ASan SH, format corruption,
   lightstyle interpolation, thin-plane visibility, adaptive grid balancing,
-  accelerated/brute-force lookup and coarse/fine continuity tests.
+  accelerated/brute-force lookup and coarse/fine continuity tests, valid-placement
+  budgeting, priority selection, and transactional rollback of balancing costs.
 - `tests/hdr_framebuffer_test.cpp`: production GLSL SH/CPU comparison, rendered
   studio/decal HDR units and LDR fallback, plus linked shader variants.
 - `tests/hdr_probe_integration.py --tools <devkit> --output <empty-dir>`:
   user-built compilers bake an asset-free partitioned-room fixture; checks HDR
-  range, styles, worker determinism, independent opt-out, LDR preservation and
+  range, budget-limited refinement, styles, worker determinism, independent opt-out, LDR preservation and
   stale chunk removal. Files and logs are retained.
 
 Standalone tests do not prove the `pxrad`/renderer C++ integration compiles or

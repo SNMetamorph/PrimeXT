@@ -13,7 +13,7 @@ import tempfile
 from hdr_lightmap_integration import brush, check, chunks, lump, make_wad
 
 
-def parse_field(bsp):
+def parse_field(bsp, require_high_hdr=True):
     version, flags, data = chunks(bsp)[b"HPRB"]
     check((version, flags) == (1, 0), "Unsupported probe chunk")
     header, visibility = struct.unpack_from("<2I", data)
@@ -40,7 +40,8 @@ def parse_field(bsp):
         check(all(math.isfinite(v) for v in coefficients), "Invalid SH coefficients")
         ids.add(style)
         largest = max(largest, max(abs(v) for v in coefficients))
-    check(largest > 65504, "Fixture did not retain a high HDR probe coefficient")
+    if require_high_hdr:
+        check(largest > 65504, "Fixture did not retain a high HDR probe coefficient")
     for offset in range(distance_offset, len(data), 4):
         value = struct.unpack_from("<f", data, offset)[0]
         check(math.isfinite(value) and 0 <= value <= 262144, "Invalid visibility distance")
@@ -101,6 +102,10 @@ def main():
     ldr_probes = lump(first, 4, extra=True)
     check(ldr_probes, "Legacy ambient cubes were not retained")
     bsp.write_bytes(geometry)
+    run("pxrad", "-threads", "1", *options, "-hdrprobe-budget", "64")
+    bounded, _ = parse_field(bsp.read_bytes(), require_high_hdr=False)
+    check(struct.unpack_from("<I", bounded, 52)[0] <= 64, "Adaptive refinement exceeded the probe budget")
+    bsp.write_bytes(geometry)
     run("pxrad", "-threads", "2", *options)
     second_data, _ = parse_field(bsp.read_bytes())
     check(data == second_data, "Probe bake depends on worker count")
@@ -112,7 +117,7 @@ def main():
     bsp.write_bytes(first)
     run("pxrad", "-threads", "1", "-bounce", "0")
     check(b"HPRB" not in chunks(bsp.read_bytes()), "LDR rebake retained stale HDR probes")
-    print("PASS: HDR probe bake, styles, worker determinism, independent opt-out, LDR preservation and stale-chunk removal")
+    print("PASS: HDR probe bake, budget-limited refinement, styles, worker determinism, independent opt-out, LDR preservation and stale-chunk removal")
 
 
 if __name__ == "__main__":
