@@ -1800,6 +1800,14 @@ void CStudioModelRenderer :: StudioStaticLight( cl_entity_t *ent, mstudiolight_t
 	for( int i = 0; i < 6; i++ )
 		InterpolateOrigin( m_pModelInstance->oldlight.ambient[i], m_pModelInstance->newlight.ambient[i], light->ambient[i], frac );
 
+	// Sample the visible model volume, not its often floor-level entity origin.
+	// Do not temporally drag old HDR lighting through walls or across teleports.
+	if (!staticEntity && world->hdrProbes && CVAR_TO_BOOL(gl_hdr))
+	{
+		const Vector point = (m_pModelInstance->absmin + m_pModelInstance->absmax) * 0.5f;
+		light->hasHdrProbes = R_SampleHdrProbes(point, light->hdrProbeSH, &m_pModelInstance->hdrProbeQuery);
+	}
+
 	// find worldlights for dynamic lighting
 	if( FBitSet( m_pModelInstance->info_flags, MF_POSITION_CHANGED ) && !staticEntity)
 	{
@@ -2801,6 +2809,9 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 	bool using_screenrect = false;
 	bool using_cubemaps = false;
 	bool has_normalmap = false;
+	const bool directionalLighting = FBitSet(world->features, WORLD_HAS_DELUXEMAP)
+		|| (world->hdrProbes && CVAR_TO_BOOL(gl_hdr)
+			&& !FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY));
 
 	if( mat->forwardScene.IsValid() && mat->lastRenderMode == RI->currententity->curstate.rendermode )
 		return mat->forwardScene.GetHandle(); // valid
@@ -2876,8 +2887,8 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 				GL_AddShaderDirective( options, "LIGHTVEC_DEBUG" );
 		}
 
-		// deluxemap required
-		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_bump ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && FBitSet( mat->flags, STUDIO_NF_NORMALMAP )))
+		// HDR SH supplies directional lighting even without a deluxe-map lump.
+		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_bump ) && directionalLighting && FBitSet( mat->flags, STUDIO_NF_NORMALMAP )))
 		{
 			has_normalmap = true;
 			GL_AddShaderDirective( options, "HAS_NORMALMAP" );
@@ -2898,7 +2909,7 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 		}
 
 		// deluxemap required
-		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_specular ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && FBitSet( mat->flags, STUDIO_NF_GLOSSMAP )))
+		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_specular ) && directionalLighting && FBitSet( mat->flags, STUDIO_NF_GLOSSMAP )))
 			GL_AddShaderDirective( options, "HAS_GLOSSMAP" );
 
 		if( FBitSet( mat->flags, STUDIO_NF_LUMA ))
@@ -3556,6 +3567,12 @@ void CStudioModelRenderer :: DrawSingleMesh( CSolidEntry *entry, bool force, boo
 			break;
 		case UT_AMBIENTCUBE:
 			u->SetValue( &light->ambient[0][0], 6 );
+			break;
+		case UT_HDRPROBESH:
+			u->SetValue(&light->hdrProbeSH[0][0], 9);
+			break;
+		case UT_HDRPROBEENABLED:
+			u->SetValue(light->hasHdrProbes ? 1 : 0);
 			break;
 		case UT_LERPFACTOR:
 			u->SetValue( inst->lerpFactor );

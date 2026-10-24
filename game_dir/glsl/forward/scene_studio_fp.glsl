@@ -24,6 +24,7 @@ GNU General Public License for more details.
 #include "parallax.h"
 #include "fog.h"
 #include "alpha2coverage.h"
+#include "hdr_probes.h"
 
 uniform sampler2D	u_ColorMap;
 uniform sampler2D	u_NormalMap;
@@ -55,7 +56,7 @@ varying vec3	var_TexLight3;
 varying vec3	var_WorldNormal;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 varying mat3	var_MatrixTBN;
 #endif
 
@@ -72,7 +73,7 @@ void main( void )
 	MaterialData mat;
 	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 
-#if defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION ) ||defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION ) ||defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
 	mat3 tbnBasis = mat3(normalize(var_MatrixTBN[0]), normalize(var_MatrixTBN[1]), normalize(var_MatrixTBN[2]));
 #endif
 
@@ -133,7 +134,6 @@ void main( void )
 	mat.specularIntensity = 1.0;
 #endif // HAS_GLOSSMAP
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
 #if defined( HAS_NORMALMAP )
 	// TBN generates only for models with normal maps (just optimization)
 	// because of that we can use TBN matrix only for this case
@@ -141,7 +141,21 @@ void main( void )
 #else
 	vec3 worldNormal = N;
 #endif
+	if (u_HdrProbeEnabled != 0)
+	{
+		vec3 irradiance = HdrProbeIrradiance(worldNormal);
+		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, irradiance, mat) * mat.ambientOcclusion;
+#if !defined( APPLY_PBS )
+		// The legacy final composition has no /pi; HDR irradiance does.
+		lighting.diffuse /= M_PI;
 #endif
+#if defined( APPLY_PBS )
+		vec3 prefilteredColor = CubemapSpecularIBLProbe(var_Position, u_ViewOrigin, worldNormal, mat.smoothness);
+		lighting.specular = ComputeSpecularIBL(N, V, albedo.rgb, prefilteredColor, mat) * mat.ambientOcclusion;
+#endif
+	}
+	else
+	{
 
 #if defined( SURFACE_LIGHTING ) // lightmap lighting
 #if defined( APPLY_STYLE0 )
@@ -185,6 +199,7 @@ lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, m
 #endif
 
 #endif // SURFACE_LIGHTING
+	}
 
 #if defined( APPLY_PBS )
 	result.rgb = (result.rgb / M_PI) * lighting.diffuse;

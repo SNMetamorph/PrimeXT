@@ -118,9 +118,12 @@ struct LightShadowZBufferSample_t
 
 typedef CCubeMap< LightShadowZBufferSample_t, SHADOW_ZBUF_RES> lightzbuffer_t;
 	
+namespace HdrProbes { struct Field; }
+
 typedef struct
 {
 	char		name[64];		// to avoid reloading on same
+	HdrProbes::Field *hdrProbes; // independent of LDR leaflights and HDR lightmaps
 
 	word		features;		// world features
 

@@ -300,6 +300,8 @@ typedef struct
 	int		ambientlight;	// clip at 128
 	int		shadelight;	// clip at 192 - ambientlight
 	Vector		ambient[6];	// cubemap 1x1 (single pixel per side)
+	Vector		hdrProbeSH[9]; // world-space incoming radiance, signed SH9 RGB
+	bool		hasHdrProbes;
 	bool		nointerp;		// flickering light force nointerp
 } mstudiolight_t;
 
@@ -845,6 +847,11 @@ void R_SetupLightParams( CDynLight *pl, const Vector &origin, const Vector &angl
 void R_FindWorldLights( const Vector &origin, const Vector &mins, const Vector &maxs, byte lights[MAXDYNLIGHTS], bool skipZ = false );
 void R_LightForStudio( const Vector &point, mstudiolight_t *light, bool ambient );
 void R_PointAmbientFromLeaf( const Vector &point, mstudiolight_t *light );
+namespace HdrProbes { struct Query; }
+bool R_SampleHdrProbes(const Vector &point, Vector coefficients[9], HdrProbes::Query **cache = nullptr);
+void R_FreeHdrProbeQuery(HdrProbes::Query *&query);
+void R_FreeHdrProbes();
+void R_DrawHdrProbes();
 void R_LightForSky( const Vector &point, mstudiolight_t *light );
 void R_LightVec( const Vector &point, mstudiolight_t *light, bool ambient );
 Vector R_LightsForPoint( const Vector &point, float radius );

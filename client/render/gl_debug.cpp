@@ -254,6 +254,12 @@ void DrawLightProbes( void )
 	pglTexEnvf( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
 
 	// draw the all visible probes
+	if (r_show_lightprobes->value >= 2.0f)
+	{
+		R_DrawHdrProbes();
+		pglColor3f(1.0f, 1.0f, 1.0f);
+		return;
+	}
 	for( i = 1; i < world->numleafs; i++ )
 	{
 		leaf = (mleaf_t *)&worldmodel->leafs[i];
