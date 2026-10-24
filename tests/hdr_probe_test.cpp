@@ -252,6 +252,81 @@ void TestGrid()
 	std::cout << "PASS: adaptive geometry refinement, 2:1 balancing, repeatability and explicit limits\n";
 }
 
+void TestProbeBudget()
+{
+	const Bounds coverage = {{-256,-256,-256},{256,256,256}};
+	const std::vector<Bounds> volumes = {coverage};
+	const std::vector<Bounds> geometry = {{{-256,-256,-1},{-192,256,1}}};
+	GridBuilder unbounded;
+	unbounded.minStep = 8; unbounded.maxStep = 128;
+	assert(unbounded.Build(coverage,volumes,geometry) && unbounded.ProbeCount() > 512);
+	GridBuilder bounded;
+	bounded.minStep = 8; bounded.maxStep = 128; bounded.probeLimit = 512;
+	assert(bounded.Build(coverage,volumes,geometry));
+	assert(bounded.ProbeCount() <= 512 && bounded.deferredGeometry > 0);
+	uint32_t count = 0;
+	for (const Cell &cell : bounded.cells) if (cell.active && !cell.divided) count += cell.probeCount;
+	assert(count == bounded.ProbeCount());
+
+	GridBuilder grid;
+	grid.minStep = 8; grid.maxStep = 128;
+	const std::vector<Bounds> none;
+	assert(grid.Build(coverage,volumes,none) && grid.ProbeCount() == 64);
+	const uint32_t coarse = grid.Find({-128,-128,-128});
+	assert(grid.RefineCells({coarse}) && grid.ProbeCount() == 120);
+	const uint32_t fine = grid.Find({-64,-64,-64});
+	const auto before = grid.cells;
+	const uint32_t beforeCount = grid.ProbeCount();
+	const auto unchanged = [&]() {
+		assert(grid.cells.size() == before.size() && grid.ProbeCount() == beforeCount && !grid.exhausted);
+		for (size_t i = 0; i < before.size(); ++i)
+		{
+			const Cell &a = before[i], &b = grid.cells[i];
+			assert(a.children == b.children && a.divided == b.divided && a.active == b.active
+				&& a.edge == b.edge && a.depth == b.depth && a.probeCount == b.probeCount);
+		}
+	};
+	// The requested split alone fits (+56), but mandatory balancing does not.
+	grid.probeLimit = beforeCount+56;
+	assert(!grid.RefineCells({fine}) && grid.failure == GridFailure::ProbeBudget);
+	unchanged();
+	// A structural limit during balancing must also roll back the entire edit.
+	grid.probeLimit = MaxProbes; grid.limit = uint32_t(before.size()+8);
+	assert(!grid.RefineCells({fine}) && grid.failure == GridFailure::NodeLimit);
+	unchanged();
+	grid.limit = MaxNodes;
+	assert(grid.RefineCells({fine}) && grid.ProbeCount() > beforeCount+56);
+	for (const Cell &cell : grid.cells)
+	{
+		if (!cell.active || cell.divided) continue;
+		const Point center = cell.origin+Point{cell.edge,cell.edge,cell.edge}*0.5f;
+		for (int z = -1; z <= 1; ++z) for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x)
+		{
+			const uint32_t neighbor = grid.Find(center+Point{float(x),float(y),float(z)}*(cell.edge*0.5001f));
+			if (neighbor != UINT32_MAX) assert(grid.cells[neighbor].edge <= 2*cell.edge);
+		}
+	}
+	GridBuilder sparse;
+	sparse.probeLimit = 8;
+	sparse.probeCounter = [](const Cell &) -> uint32_t { return 1; };
+	assert(sparse.Build(coverage,volumes,none) && sparse.ProbeCount() == 8);
+	GridBuilder insufficient;
+	insufficient.probeLimit = 63;
+	assert(!insufficient.Build(coverage,volumes,none));
+	assert(insufficient.failure == GridFailure::ProbeBudget && insufficient.ProbeCount() == 64);
+	GridBuilder priority;
+	priority.minStep = 8; priority.maxStep = 128; priority.probeLimit = 120;
+	assert(priority.Build(coverage,volumes,none));
+	const uint32_t first = priority.Find({-128,-128,-128});
+	const uint32_t second = priority.Find({128,128,128});
+	assert(priority.RefineWithinBudget({first,second}) == 1);
+	assert(priority.cells[first].divided && !priority.cells[second].divided && priority.ProbeCount() == 120);
+	const size_t fullSize = priority.cells.size();
+	assert(priority.RefineWithinBudget({second}) == 0 && priority.cells.size() == fullSize && priority.ProbeCount() == 120);
+	std::cout << "PASS: probe budgeting (" << unbounded.ProbeCount() << " unrestricted, " << bounded.ProbeCount()
+		<< "/512 bounded), placement counts, atomic balancing rollback, priorities and coarse-grid diagnostics\n";
+}
+
 void EmitSynthetic(const GridBuilder &grid, uint32_t index, Field &f)
 {
 	const Cell &cell = grid.cells[index];
@@ -362,5 +437,5 @@ void TestSpatialQueries()
 
 int main()
 {
-	TestSH(); TestFormat(); TestInterpolation(); TestWall(); TestGrid(); TestSpatialQueries();
+	TestSH(); TestFormat(); TestInterpolation(); TestWall(); TestGrid(); TestProbeBudget(); TestSpatialQueries();
 }
