@@ -235,6 +235,9 @@ struct trace_t
 	//gi from studiomodels
 	vec3_t	light[MAXLIGHTMAPS];
 	byte	styles[MAXLIGHTMAPS];
+	// Conversion from the legacy studio GI payload to outgoing radiance.
+	// Two-sided tracing already includes its historical 1/pi factor.
+	float studioRadianceScale;
 };
 
 #ifdef HALF_FLOAT_TRANSFERS
@@ -453,6 +456,13 @@ extern bool		g_patchaa;
 // ambientcube.c
 //
 void ComputeLeafAmbientLighting( void );
+void ComputeHdrProbes();
+extern bool g_hdrprobes;
+extern float g_hdrprobe_min_step, g_hdrprobe_max_step;
+extern float g_hdrprobe_error;
+extern int g_hdrprobe_rays, g_hdrprobe_budget;
+extern directlight_t *g_directlights;
+vec_t GetLightDenominator(const directlight_t *light, vec_t distance);
 bool R_GetDirectLightFromSurface( dface_t *surf, const vec3_t point, lightpoint_t *info, bool no_texlight = false );
 
 

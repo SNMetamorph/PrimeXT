@@ -12,6 +12,7 @@
 
 #include "qrad.h"
 #include "bsp_extdata.h"
+#include "hdr_probe_field.h"
 #include "app_info.h"
 #include "crashhandler.h"
 #include "build_info.h"
@@ -2734,6 +2735,7 @@ void RadWorld( void )
 	}
 #endif
 
+	ComputeHdrProbes();
 	DeleteDirectLights ();
 
 #ifndef HLRAD_PARANOIA_BUMP
@@ -2852,6 +2854,13 @@ static void PrintRadUsage( void )
 	Msg( "    -hdrcompresslog: compress hdr lightmap to ldr using logarithmic profile\n" );
 	Msg( "    -hdr           : add linear RGB16F BSP lightmaps (keeps LDR fallback)\n" );
 	Msg( "                     light_environment Brightness/Shade use lux; -envsky is unsupported\n" );
+	Msg( "                     also writes independent HDR SH9 probes (HPRB)\n" );
+	Msg( "    -nohdrprobes   : omit HDR probes while retaining HDR lightmaps\n" );
+	Msg( "    -hdrprobe-minstep # : finest probe spacing, default 32 (minimum 4)\n" );
+	Msg( "    -hdrprobe-maxstep # : coarsest probe spacing, default 128\n" );
+	Msg( "    -hdrprobe-rays #    : radiance rays per probe, default 256 (64..4096)\n" );
+	Msg( "    -hdrprobe-budget #  : maximum probe count, default 32768\n" );
+	Msg( "    -hdrprobe-error #   : relative SH pilot error, default 0.15 (0.01..1)\n" );
 	Msg( "    -tonemap       : apply tonemapping\n" );
 	Msg( "    -accurate_trans: accurate radiosity patch transfers calculation\n" );
 	Msg( "    -fastsky       : less sky samples for outdoors\n" );
@@ -2973,6 +2982,33 @@ int main( int argc, char **argv )
 		else if( !Q_strcmp( argv[i], "-hdrcompresslog" ))
 		{
 			g_hdrcompresslog = true;
+		}
+		else if (!Q_strcmp(argv[i], "-nohdrprobes"))
+			g_hdrprobes = false;
+		else if (!Q_strcmp(argv[i], "-hdrprobe-error"))
+		{
+			if (i + 1 >= argc) COM_FatalError("Missing value for %s\n",argv[i]);
+			char *end = nullptr;
+			const double value = strtod(argv[i+1],&end);
+			if (!end || end == argv[i+1] || *end || !std::isfinite(value) || value < 0.01 || value > 1)
+				COM_FatalError("-hdrprobe-error must be in 0.01..1\n");
+			g_hdrprobe_error = float(value); ++i;
+		}
+		else if (!Q_strcmp(argv[i], "-hdrprobe-minstep") || !Q_strcmp(argv[i], "-hdrprobe-maxstep")
+			|| !Q_strcmp(argv[i], "-hdrprobe-rays") || !Q_strcmp(argv[i], "-hdrprobe-budget"))
+		{
+			if (i + 1 >= argc) COM_FatalError("Missing value for %s\n", argv[i]);
+			char *end = nullptr;
+			const double value = strtod(argv[i+1], &end);
+			if (!end || end == argv[i+1] || *end || !std::isfinite(value) || value < 1 || value > HdrProbes::MaxProbes)
+				COM_FatalError("Invalid value for %s: %s\n", argv[i], argv[i+1]);
+			if ((!Q_strcmp(argv[i], "-hdrprobe-rays") || !Q_strcmp(argv[i], "-hdrprobe-budget")) && std::floor(value) != value)
+				COM_FatalError("%s requires an integer\n",argv[i]);
+			if (!Q_strcmp(argv[i], "-hdrprobe-minstep")) g_hdrprobe_min_step = float(value);
+			else if (!Q_strcmp(argv[i], "-hdrprobe-maxstep")) g_hdrprobe_max_step = float(value);
+			else if (!Q_strcmp(argv[i], "-hdrprobe-rays")) g_hdrprobe_rays = int(value);
+			else g_hdrprobe_budget = int(value);
+			++i;
 		}
 		else if( !Q_strcmp( argv[i], "-tonemap" ))
 		{
@@ -3149,6 +3185,10 @@ int main( int argc, char **argv )
 
 	if (g_hdr && g_onlylights)
 		COM_FatalError("-hdr cannot be combined with -onlylights (no lightmaps are baked)\n");
+	if (g_hdrprobes && g_hdr && (g_hdrprobe_min_step < 4 || g_hdrprobe_max_step < g_hdrprobe_min_step
+		|| g_hdrprobe_max_step > 4096 || g_hdrprobe_rays < 64 || g_hdrprobe_rays > 4096
+		|| g_hdrprobe_budget < 8))
+		COM_FatalError("HDR probes require 4 <= minstep <= maxstep <= 4096, 64..4096 rays and a budget of at least 8\n");
 	if (g_hdr && g_envsky)
 		COM_FatalError("-hdr cannot use -envsky: LDR skybox textures have no calibrated illuminance; use light_environment Shade in lux\n");
 	if (g_hdr && (!std::isfinite(g_hdr_scale) || g_hdr_scale < 0.0f
@@ -3202,7 +3242,10 @@ int main( int argc, char **argv )
 	// A full rebake invalidates old HDR, including when -hdr is omitted.
 	// -onlylights preserves the existing lightmaps and their extension data.
 	if (!g_onlylights)
+	{
 		SetPrimeXTChunk(BspExtData::HdrLightmaps, BspExtData::HdrVersion, nullptr, 0);
+		SetPrimeXTChunk(HdrProbes::Chunk, HdrProbes::Version, nullptr, 0);
+	}
 
 	if( g_nummodels <= 0 )
 		COM_FatalError( "map %s without any models\n", source );
