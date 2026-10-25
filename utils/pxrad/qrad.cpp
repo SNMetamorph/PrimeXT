@@ -2983,31 +2983,38 @@ int main( int argc, char **argv )
 		{
 			g_hdrcompresslog = true;
 		}
-		else if (!Q_strcmp(argv[i], "-nohdrprobes"))
+		else if( !Q_strcmp( argv[i], "-nohdrprobes" ))
 			g_hdrprobes = false;
-		else if (!Q_strcmp(argv[i], "-hdrprobe-error"))
+		else if( !Q_strcmp( argv[i], "-hdrprobe-error" ))
 		{
-			if (i + 1 >= argc) COM_FatalError("Missing value for %s\n",argv[i]);
+			if( i + 1 >= argc )
+				COM_FatalError( "Missing value for %s\n", argv[i] );
 			char *end = nullptr;
-			const double value = strtod(argv[i+1],&end);
-			if (!end || end == argv[i+1] || *end || !std::isfinite(value) || value < 0.01 || value > 1)
-				COM_FatalError("-hdrprobe-error must be in 0.01..1\n");
-			g_hdrprobe_error = float(value); ++i;
+			const double value = strtod( argv[i + 1], &end );
+			if( !end || end == argv[i + 1] || *end || !std::isfinite( value ) || value < 0.01 || value > 1 )
+				COM_FatalError( "-hdrprobe-error must be in 0.01..1\n" );
+			g_hdrprobe_error = float( value );
+			++i;
 		}
-		else if (!Q_strcmp(argv[i], "-hdrprobe-minstep") || !Q_strcmp(argv[i], "-hdrprobe-maxstep")
-			|| !Q_strcmp(argv[i], "-hdrprobe-rays") || !Q_strcmp(argv[i], "-hdrprobe-budget"))
+		else if( !Q_strcmp( argv[i], "-hdrprobe-minstep" ) || !Q_strcmp( argv[i], "-hdrprobe-maxstep" )
+			|| !Q_strcmp( argv[i], "-hdrprobe-rays" ) || !Q_strcmp( argv[i], "-hdrprobe-budget" ))
 		{
-			if (i + 1 >= argc) COM_FatalError("Missing value for %s\n", argv[i]);
+			if( i + 1 >= argc )
+				COM_FatalError( "Missing value for %s\n", argv[i] );
 			char *end = nullptr;
-			const double value = strtod(argv[i+1], &end);
-			if (!end || end == argv[i+1] || *end || !std::isfinite(value) || value < 1 || value > HdrProbes::MaxProbes)
-				COM_FatalError("Invalid value for %s: %s\n", argv[i], argv[i+1]);
-			if ((!Q_strcmp(argv[i], "-hdrprobe-rays") || !Q_strcmp(argv[i], "-hdrprobe-budget")) && std::floor(value) != value)
-				COM_FatalError("%s requires an integer\n",argv[i]);
-			if (!Q_strcmp(argv[i], "-hdrprobe-minstep")) g_hdrprobe_min_step = float(value);
-			else if (!Q_strcmp(argv[i], "-hdrprobe-maxstep")) g_hdrprobe_max_step = float(value);
-			else if (!Q_strcmp(argv[i], "-hdrprobe-rays")) g_hdrprobe_rays = int(value);
-			else g_hdrprobe_budget = int(value);
+			const double value = strtod( argv[i + 1], &end );
+			if( !end || end == argv[i + 1] || *end || !std::isfinite( value ) || value < 1 || value > HdrProbes::MaxProbes )
+				COM_FatalError( "Invalid value for %s: %s\n", argv[i], argv[i + 1] );
+			if(( !Q_strcmp( argv[i], "-hdrprobe-rays" ) || !Q_strcmp( argv[i], "-hdrprobe-budget" )) && std::floor( value ) != value )
+				COM_FatalError( "%s requires an integer\n", argv[i] );
+			if( !Q_strcmp( argv[i], "-hdrprobe-minstep" ))
+				g_hdrprobe_min_step = float( value );
+			else if( !Q_strcmp( argv[i], "-hdrprobe-maxstep" ))
+				g_hdrprobe_max_step = float( value );
+			else if( !Q_strcmp( argv[i], "-hdrprobe-rays" ))
+				g_hdrprobe_rays = int( value );
+			else
+				g_hdrprobe_budget = int( value );
 			++i;
 		}
 		else if( !Q_strcmp( argv[i], "-tonemap" ))

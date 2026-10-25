@@ -42,7 +42,8 @@ static HdrFaceLighting g_hdrfaces[MAX_MAP_FACES];
 
 void WriteHdrLightmaps()
 {
-	if (!g_hdr) return;
+	if (!g_hdr)
+		return;
 	using namespace BspExtData;
 	uint64_t componentCount = 0;
 	uint64_t clippedComponents = 0;
@@ -84,7 +85,7 @@ void WriteHdrLightmaps()
 		std::vector<uint16_t>().swap(hdr.components);
 	}
 	HdrView check;
-	if (!ParseHdr({HdrLightmaps, HdrVersion, 0, data.data(), data.size()}, check))
+	if (!ParseHdr({ HdrLightmaps, HdrVersion, 0, data.data(), data.size() }, check))
 		COM_FatalError("Internal error: inconsistent HDR lightmap layout\n");
 	SetPrimeXTChunk(HdrLightmaps, HdrVersion, data.data(), data.size());
 	Msg("HDR BSP lightmaps: %s (RGB16F)\n", Q_memprint(data.size()));

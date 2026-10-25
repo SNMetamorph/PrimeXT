@@ -49,11 +49,13 @@ void SetPrimeXTChunk(uint32_t type, uint32_t version, const uint8_t *data, size_
 
 	for (auto it = chunks.begin(); it != chunks.end(); )
 	{
-		if (it->type == type) it = chunks.erase(it);
-		else ++it;
+		if (it->type == type)
+			it = chunks.erase(it);
+		else
+			++it;
 	}
 	if (data && size)
-		chunks.push_back({type, version, 0, data, size});
+		chunks.push_back({ type, version, 0, data, size });
 	std::vector<uint8_t> result;
 	if (!chunks.empty() && !BspExtData::Serialize(chunks, result))
 		COM_FatalError("PrimeXT extension container exceeds BSP size limit\n");
