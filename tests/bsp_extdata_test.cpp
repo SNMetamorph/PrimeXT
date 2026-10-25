@@ -16,8 +16,7 @@ static float DecodeHalf(uint16_t h)
 {
 	const int exponent = (h >> 10) & 31;
 	const int mantissa = h & 1023;
-	return exponent ? std::ldexp(float(1024 + mantissa), exponent - 25)
-		: std::ldexp(float(mantissa), -24);
+	return exponent ? std::ldexp(float(1024 + mantissa), exponent - 25) : std::ldexp(float(mantissa), -24);
 }
 
 static void TestBinary16()
@@ -46,8 +45,8 @@ static void TestBinary16()
 
 static void TestContainer()
 {
-	const uint8_t payload[] = {1, 2, 3}; // deliberately unaligned length
-	std::vector<ChunkView> input = {{FourCC('T', 'E', 'S', 'T'), 7, 42, payload, sizeof(payload)}};
+	const uint8_t payload[] = { 1, 2, 3 }; // deliberately unaligned length
+	std::vector<ChunkView> input = { { FourCC('T', 'E', 'S', 'T'), 7, 42, payload, sizeof(payload) } };
 	std::vector<uint8_t> bytes;
 	assert(Serialize(input, bytes));
 	assert(bytes.size() == 52);
@@ -58,7 +57,7 @@ static void TestContainer()
 	assert(parsed.size() == 1 && parsed[0].version == 7 && parsed[0].flags == 42);
 	std::vector<uint8_t> rewritten;
 	assert(Serialize(parsed, rewritten));
-	assert(bytes == rewritten); // unknown chunk is losslessly preserved
+	assert(bytes == rewritten);		  // unknown chunk is losslessly preserved
 	assert(Serialize(parsed, bytes)); // also safe when the output owns the views
 	assert(bytes == rewritten);
 	for (size_t length = 0; length < 51; ++length)
@@ -106,7 +105,7 @@ static std::vector<uint8_t> MakeHdr(uint32_t version = HdrVersion)
 static void TestHdr()
 {
 	auto bytes = MakeHdr();
-	ChunkView chunk = {HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size()};
+	ChunkView chunk = { HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size() };
 	HdrView view;
 	assert(ParseHdr(chunk, view));
 	assert(view.faceCount == 1 && view.sampleCount == 2);
@@ -154,7 +153,7 @@ static void TestEmptyAndDimFaces()
 	Write32(lit + 12, 3); // HDR sample indices are independent of RGB8 offsets
 	std::memset(lit + 17, 255, 3);
 	Write16(bytes.data() + sampleOffset, 1); // smallest subnormal, not RGB8 black
-	ChunkView chunk = {HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size()};
+	ChunkView chunk = { HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size() };
 	HdrView view;
 	assert(ParseHdr(chunk, view));
 	assert(view.Face(0).firstSample == NoSamples);
@@ -170,14 +169,14 @@ static void TestHdrStorageScale()
 {
 	auto legacy = MakeHdr(HdrLegacyVersion);
 	HdrView view;
-	assert(ParseHdr({HdrLightmaps, HdrLegacyVersion, 0, legacy.data(), legacy.size()}, view));
+	assert(ParseHdr({ HdrLightmaps, HdrLegacyVersion, 0, legacy.data(), legacy.size() }, view));
 	assert(view.decodeScale == 1.0f);
 	assert(DecodeHalf(Read16(view.samples)) == 1.0f);
 
 	auto bytes = MakeHdr();
-	ChunkView chunk = {HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size()};
+	ChunkView chunk = { HdrLightmaps, HdrVersion, 0, bytes.data(), bytes.size() };
 	const size_t sampleOffset = Read32(bytes.data() + 16);
-	for (float value : {100000.0f, 200000.0f, 262016.0f})
+	for (float value : { 100000.0f, 200000.0f, 262016.0f })
 	{
 		Write16(bytes.data() + sampleOffset, EncodeLight(value * HdrStorageScale));
 		assert(ParseHdr(chunk, view));
@@ -189,8 +188,8 @@ static void TestHdrStorageScale()
 	assert(ParseHdr(chunk, view));
 	assert(DecodeHalf(Read16(view.samples)) * view.decodeScale == 262016.0f);
 
-	for (float scale : {0.0f, -1.0f, std::numeric_limits<float>::infinity(),
-		std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::max()})
+	for (float scale : { 0.0f, -1.0f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN(),
+						 std::numeric_limits<float>::max() })
 	{
 		WriteFloat(bytes.data() + HdrLegacyHeaderSize, scale);
 		assert(!ParseHdr(chunk, view));
