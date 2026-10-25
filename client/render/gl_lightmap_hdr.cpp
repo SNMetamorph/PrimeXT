@@ -26,8 +26,7 @@ const uint16_t *R_HdrLightmapSamples(const msurface_t *surf)
 	if (index >= size_t(worldmodel->numsurfaces))
 		return nullptr;
 	const uint32_t firstSample = world->hdrFirstSample[index];
-	return firstSample == BspExtData::NoSamples ? nullptr
-		: world->hdrLightSamples + size_t(firstSample) * 3;
+	return firstSample == BspExtData::NoSamples ? nullptr : world->hdrLightSamples + size_t(firstSample) * 3;
 }
 
 static bool Mod_ValidateHdrBindings(const BspExtData::HdrView &hdr, size_t ldrSize)
@@ -50,16 +49,16 @@ static bool Mod_ValidateHdrBindings(const BspExtData::HdrView &hdr, size_t ldrSi
 		if (!surf->samples || !surf->info || face.lightOffset < 0)
 			return false;
 		const int step = Mod_SampleSizeForFace(surf);
-		if (step <= 0 || face.width != uint32_t(surf->info->lightextents[0] / step + 1)
-			|| face.height != uint32_t(surf->info->lightextents[1] / step + 1))
+		if (step <= 0 || face.width != uint32_t(surf->info->lightextents[0] / step + 1) ||
+			face.height != uint32_t(surf->info->lightextents[1] / step + 1))
 			return false;
 		unsigned styles = 0;
 		while (styles < MAXLIGHTMAPS && surf->styles[styles] != LS_NONE)
 			++styles;
 		const size_t bytes = size_t(face.width) * face.height * styles * 3;
-		if (!BspExtData::Contains(ldrSize, size_t(face.lightOffset), bytes)
-			|| reinterpret_cast<uintptr_t>(surf->samples)
-				!= reinterpret_cast<uintptr_t>(worldmodel->lightdata) + size_t(face.lightOffset))
+		if (!BspExtData::Contains(ldrSize, size_t(face.lightOffset), bytes) ||
+			reinterpret_cast<uintptr_t>(surf->samples) !=
+				reinterpret_cast<uintptr_t>(worldmodel->lightdata) + size_t(face.lightOffset))
 			return false;
 	}
 	return true;
@@ -77,23 +76,25 @@ static bool Mod_ReadHdrLightmaps(const uint8_t *data, size_t size, size_t ldrSiz
 	bool duplicateProbes = false;
 	for (const ChunkView &chunk : chunks)
 	{
-		if (chunk.type != HdrProbes::Chunk) continue;
-		if (probes) duplicateProbes = true;
+		if (chunk.type != HdrProbes::Chunk)
+			continue;
+		if (probes)
+			duplicateProbes = true;
 		probes = &chunk;
 	}
 	if (probes)
 	{
 		HdrProbes::Field field;
-		if (!duplicateProbes && HdrProbes::Parse(*probes, field)
-			&& field.faceCount == uint32_t(worldmodel->numsurfaces)
-			&& field.leafCount == uint32_t(world->totalleafs))
+		if (!duplicateProbes && HdrProbes::Parse(*probes, field) &&
+			field.faceCount == uint32_t(worldmodel->numsurfaces) && field.leafCount == uint32_t(world->totalleafs))
 		{
 			R_FreeHdrProbes();
 			world->hdrProbes = new HdrProbes::Field(std::move(field));
 			ALERT(at_aiconsole, "Loaded %u HDR SH probes, %u spatial nodes\n",
-				unsigned(world->hdrProbes->probes.size()), unsigned(world->hdrProbes->nodes.size()));
+				  unsigned(world->hdrProbes->probes.size()), unsigned(world->hdrProbes->nodes.size()));
 		}
-		else ALERT(at_warning, "Invalid or unsupported HDR probes; using legacy studio lighting\n");
+		else
+			ALERT(at_warning, "Invalid or unsupported HDR probes; using legacy studio lighting\n");
 	}
 	const ChunkView *lighting = nullptr;
 	for (const ChunkView &chunk : chunks)
@@ -120,8 +121,7 @@ static bool Mod_ReadHdrLightmaps(const uint8_t *data, size_t size, size_t ldrSiz
 		world->hdrLightSamples[i] = Read16(hdr.samples + i * 2);
 	world->hdrLightmapScale = hdr.decodeScale;
 	world->hdrLightmaps = CVAR_TO_BOOL(gl_hdr);
-	ALERT(at_aiconsole, "Loaded %u HDR lightmap samples (RGB16F, decode scale %g)\n",
-		hdr.sampleCount, hdr.decodeScale);
+	ALERT(at_aiconsole, "Loaded %u HDR lightmap samples (RGB16F, decode scale %g)\n", hdr.sampleCount, hdr.decodeScale);
 	return true;
 }
 

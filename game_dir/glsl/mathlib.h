@@ -36,11 +36,14 @@ bool IsFinite(float value)
 
 vec3 SafeNormalize(vec3 value, vec3 fallback)
 {
-	if (any(isnan(value)) || any(isinf(value))) return fallback;
+	if (any(isnan(value)) || any(isinf(value)))
+		return fallback;
 	float scale = max(abs(value.x), max(abs(value.y), abs(value.z)));
-	if (!(scale > 0.0)) return fallback;
+	if (!(scale > 0.0))
+		return fallback;
 	// Avoid a denormal reciprocal for very large finite input on FTZ GPUs.
-	if (scale > 1.0) scale *= 0.0625;
+	if (scale > 1.0)
+		scale *= 0.0625;
 	vec3 scaled = value / scale; // avoid overflow in dot(value, value)
 	return scaled * inversesqrt(dot(scaled, scaled));
 }

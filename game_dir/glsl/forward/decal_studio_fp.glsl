@@ -125,16 +125,16 @@ void main( void )
 	{
 #if defined( HAS_NORMALMAP )
 #if defined( VERTEX_LIGHTING )
-	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #else
-	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-	lighting.specular *= u_LightShade.y;
-	lighting.diffuse *= u_LightShade.y;
-	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.specular *= u_LightShade.y;
+		lighting.diffuse *= u_LightShade.y;
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #endif
 #else // !HAS_NORMALMAP
-	lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight + var_DiffuseLight, mat);
+		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight + var_DiffuseLight, mat);
 #endif // HAS_NORMALMAP
 	}
 #endif // LIGHTVEC_DEBUG

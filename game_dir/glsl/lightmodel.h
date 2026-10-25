@@ -108,7 +108,8 @@ float SpecularAntialiasing(vec3 n, float roughness)
 	vec3 dndu = dFdx(n);
 	vec3 dndv = dFdy(n);
 	float variance = sigma2 * (dot(dndu, dndu) + dot(dndv, dndv));
-	if (!IsFinite(variance)) variance = 0.0;
+	if (!IsFinite(variance))
+		variance = 0.0;
 	float kernelRoughness2 = min(variance, kappa);
     return saturate(roughness + kernelRoughness2);
 #else
@@ -155,9 +156,11 @@ LightingData ComputeLightingBRDF(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 light
 	L = SafeNormalize(L, vec3(0.0));
 	V = SafeNormalize(V, N);
 	float NdotL = clamp(dot(N, L), 0.0, 1.0);
-	if (NdotL <= 0.0) return lighting;
+	if (NdotL <= 0.0)
+		return lighting;
 #if !defined( LIGHTMAP_DEBUG ) && !defined( LIGHTVEC_DEBUG )
-	if (dot(N, V) <= 0.0) return lighting;
+	if (dot(N, V) <= 0.0)
+		return lighting;
 #endif
 	vec3 H = SafeNormalize(L + V, N);
 	

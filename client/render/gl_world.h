@@ -118,7 +118,10 @@ struct LightShadowZBufferSample_t
 
 typedef CCubeMap< LightShadowZBufferSample_t, SHADOW_ZBUF_RES> lightzbuffer_t;
 	
-namespace HdrProbes { struct Field; }
+namespace HdrProbes
+{
+	struct Field;
+}
 
 typedef struct
 {

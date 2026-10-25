@@ -36,6 +36,7 @@ void main()
 
 	// Weight before summation; negative log luminance is valid.
 	averaged = vec4(0.0);
-	for (int i = 0; i < 5; ++i) averaged += texSample[i] * 0.2;
+	for (int i = 0; i < 5; ++i)
+		averaged += texSample[i] * 0.2;
 	gl_FragColor = averaged;
 }

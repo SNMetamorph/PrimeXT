@@ -58,14 +58,17 @@ void main()
 	// Normalize the sum's range. Drivers may reassociate weighted additions
 	// into weight * (a+b+c+d), overflowing for finite FP32 radiance.
 	vec4 scale = vec4(1.0);
-	for (int i = 0; i < 9; ++i) scale = max(scale, texSamples[i]);
+	for (int i = 0; i < 9; ++i)
+		scale = max(scale, texSamples[i]);
 	// Keep reciprocal(scale) out of the denormal range on flush-to-zero GPUs.
 	scale *= 0.0625;
 	// These bounds apply only to normalized samples (whose maximum is 16),
 	// not to radiance; they also prevent unsafe compiler reassociation.
 	vec4 outputColor = weight[0] * clamp(texSamples[0] / scale, 0.0, 16.0);
-	for (int i = 1; i <= 4; ++i) outputColor += weight[1] * clamp(texSamples[i] / scale, 0.0, 16.0);
-	for (int i = 5; i <= 8; ++i) outputColor += weight[2] * clamp(texSamples[i] / scale, 0.0, 16.0);
+	for (int i = 1; i <= 4; ++i)
+		outputColor += weight[1] * clamp(texSamples[i] / scale, 0.0, 16.0);
+	for (int i = 5; i <= 8; ++i)
+		outputColor += weight[2] * clamp(texSamples[i] / scale, 0.0, 16.0);
 	outputColor *= scale;
 	
 	if (u_BloomFirstPass > 0) 

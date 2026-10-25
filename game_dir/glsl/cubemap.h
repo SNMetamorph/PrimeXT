@@ -34,7 +34,8 @@ vec3 CubemapBoxParallaxCorrected( const vec3 vReflVec, const vec3 vPosition, con
 	// parallax correction for local cubemaps using a box as geometry proxy
 
 	vec3 direction = SafeNormalize(vReflVec, vec3(0.0, 0.0, 1.0));
-	if (any(lessThanEqual(vBoxExtentsMax, vBoxExtentsMin))) return direction;
+	if (any(lessThanEqual(vBoxExtentsMax, vBoxExtentsMin)))
+		return direction;
 	// A parallel axis does not constrain the exit distance. Never evaluate
 	// 0/0 for pixels on a box plane, nor multiply infinity by a zero ray axis.
 	vec3 vFurthestPlane = vec3(1e30);
@@ -47,7 +48,8 @@ vec3 CubemapBoxParallaxCorrected( const vec3 vReflVec, const vec3 vPosition, con
 		}
 	}
 	float fDistance = min( min( vFurthestPlane.x, vFurthestPlane.y ), vFurthestPlane.z );
-	if (!IsFinite(fDistance) || fDistance < 0.0) return direction;
+	if (!IsFinite(fDistance) || fDistance < 0.0)
+		return direction;
 
 	// apply new reflection position
 	vec3 vInterectionPos = vPosition + direction * fDistance;
