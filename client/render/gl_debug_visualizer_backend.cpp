@@ -193,7 +193,8 @@ void CDebugVisualizerBackend::RenderPrimitives(const std::vector<SVertex> &verts
 		// would start the next triangle batch in the middle of a triangle and
 		// connect unrelated box faces/probes. Split only on primitive boundaries.
 		const size_t drawCount = DebugDraw::BatchVertexCount(verts.size() - offset, MAX_DEBUG_VBO_SIZE, verticesPerPrimitive);
-		if (!drawCount) break;
+		if (!drawCount)
+			break;
 
 		pglBufferSubDataARB(GL_ARRAY_BUFFER_ARB, 0, drawCount * sizeof(SVertex), verts.data() + offset);
 		pglDrawArrays(topology, 0, drawCount);

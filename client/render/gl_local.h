@@ -847,7 +847,11 @@ void R_SetupLightParams( CDynLight *pl, const Vector &origin, const Vector &angl
 void R_FindWorldLights( const Vector &origin, const Vector &mins, const Vector &maxs, byte lights[MAXDYNLIGHTS], bool skipZ = false );
 void R_LightForStudio( const Vector &point, mstudiolight_t *light, bool ambient );
 void R_PointAmbientFromLeaf( const Vector &point, mstudiolight_t *light );
-namespace HdrProbes { struct Query; }
+namespace HdrProbes
+{
+	struct Query;
+}
+
 bool R_SampleHdrProbes(const Vector &point, Vector coefficients[9], HdrProbes::Query **cache = nullptr);
 void R_FreeHdrProbeQuery(HdrProbes::Query *&query);
 void R_FreeHdrProbes();

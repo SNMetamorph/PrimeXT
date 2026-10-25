@@ -159,42 +159,42 @@ void main( void )
 
 #if defined( SURFACE_LIGHTING ) // lightmap lighting
 #if defined( APPLY_STYLE0 )
-	ApplyLightStyle( var_TexLight0, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight0, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE1 )
-	ApplyLightStyle( var_TexLight1, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight1, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE2 )
-	ApplyLightStyle( var_TexLight2, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight2, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE3 )
-	ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE0 ) || defined( APPLY_STYLE1 ) || defined( APPLY_STYLE2 ) || defined( APPLY_STYLE3 )
-	// convert values back to normal range and clamp it (should be disabled when using HDR lightmaps)
-	lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
-	lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
+		// convert values back to normal range and clamp it (should be disabled when using HDR lightmaps)
+		lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
+		lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
 #endif
 #else // !SURFACE_LIGHTING
 #if defined( LIGHTING_FALLBACK ) || !defined( APPLY_PBS )
 #if defined( VERTEX_LIGHTING ) 
-// vertex lighting
-lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
+		// vertex lighting
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #else 
-// virtual light source
-lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-lighting.specular *= u_LightShade.y;
-lighting.diffuse *= u_LightShade.y;
-lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
+		// virtual light source
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.specular *= u_LightShade.y;
+		lighting.diffuse *= u_LightShade.y;
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #endif
 #else // !LIGHTING_FALLBACK
-// sampling specular IBL and light probes
-	vec3 prefilteredColor = CubemapSpecularIBLProbe( var_Position, u_ViewOrigin, worldNormal, mat.smoothness );
-	lighting.specular = ComputeSpecularIBL( N, V, albedo.rgb, prefilteredColor, mat ) * mat.ambientOcclusion;
-	lighting.diffuse = ComputeIndirectDiffuse( N, V, albedo.rgb, var_AmbientLight, mat ) * mat.ambientOcclusion;
+		// sampling specular IBL and light probes
+		vec3 prefilteredColor = CubemapSpecularIBLProbe( var_Position, u_ViewOrigin, worldNormal, mat.smoothness );
+		lighting.specular = ComputeSpecularIBL( N, V, albedo.rgb, prefilteredColor, mat ) * mat.ambientOcclusion;
+		lighting.diffuse = ComputeIndirectDiffuse( N, V, albedo.rgb, var_AmbientLight, mat ) * mat.ambientOcclusion;
 ///
 #endif
 
