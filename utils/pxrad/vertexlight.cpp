@@ -735,9 +735,10 @@ void FinalLightVertex( int modelnum, int threadnum = -1 )
 			{
 				// Capture linear irradiance and world-space direction before the
 				// legacy delambert/gamma/tonemap/RGB8 output path changes lb.
-				vec3_t hdrDirection = direction;
+				vec3_t hdrDirection;
+				VectorCopy( direction, hdrDirection );
 				if (VectorIsNull(hdrDirection))
-					hdrDirection = tv->normal;
+					VectorCopy( tv->normal, hdrDirection );
 				VectorNormalize(hdrDirection);
 				for (unsigned channel = 0; channel < 3; ++channel)
 				{
