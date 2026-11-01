@@ -1,9 +1,10 @@
 # PrimeXT HDR lightmaps and extension container
 
 `pxrad -hdr map.bsp` writes linear RGB16F lightmaps for BSP surfaces (including
-brush submodels), alongside the usual RGB8 lighting lump. Studio surface/vertex
-lighting and ambient probes retain their existing formats. With `gl_hdr 1` the
-renderer uses HDR data when available; `gl_hdr 0` uses the RGB8 fallback.
+brush submodels), alongside the usual RGB8 lighting lump. Legacy studio lighting
+and ambient-probe formats remain unchanged; optional [HDR SH probes](hdr-probes.md)
+and [HDR vertex lighting](hdr-vertex-lighting.md) use independent PXED chunks.
+With `gl_hdr 1` the renderer uses HDR data when available; `gl_hdr 0` uses the RGB8 fallback.
 
 ## Container version 1
 
