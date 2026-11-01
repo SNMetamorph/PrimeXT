@@ -20,6 +20,8 @@
 #include <string>
 #include <vector>
 #include "../common/spherical_harmonics.h"
+#include "../client/render/gl_vertexlight_hdr.h"
+#include "../common/hdr_vertexlight.h"
 
 namespace
 {
@@ -88,6 +90,18 @@ namespace
 	};
 
 #define GL_FUNCTIONS(X)                                                                                                \
+	X(void, GenVertexArrays, (GLsizei, GLuint *))                                                                      \
+	X(void, BindVertexArray, (GLuint))                                                                                 \
+	X(void, DeleteVertexArrays, (GLsizei, const GLuint *))                                                             \
+	X(void, GenBuffers, (GLsizei, GLuint *))                                                                           \
+	X(void, BindBuffer, (GLenum, GLuint))                                                                              \
+	X(void, DeleteBuffers, (GLsizei, const GLuint *))                                                                  \
+	X(void, BufferData, (GLenum, std::ptrdiff_t, const void *, GLenum))                                                \
+	X(void, EnableVertexAttribArray, (GLuint))                                                                         \
+	X(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *))                            \
+	X(void, BindAttribLocation, (GLuint, GLuint, const char *))                                                        \
+	X(void, VertexAttrib3f, (GLuint, GLfloat, GLfloat, GLfloat))                                                       \
+	X(void, VertexAttrib4f, (GLuint, GLfloat, GLfloat, GLfloat, GLfloat))                                              \
 	X(GLuint, CreateShader, (GLenum))                                                                                  \
 	X(void, ShaderSource, (GLuint, GLsizei, const char *const *, const GLint *))                                       \
 	X(void, CompileShader, (GLuint))                                                                                   \
@@ -185,6 +199,25 @@ namespace
 		GLuint program = CreateProgram();
 		AttachShader(program, vertex);
 		AttachShader(program, pixel);
+		BindAttribLocation(program, 0, "attr_Position");
+		BindAttribLocation(program, 1, "attr_Tangent");
+		BindAttribLocation(program, 2, "attr_Binormal");
+		BindAttribLocation(program, 3, "attr_Normal");
+		BindAttribLocation(program, 4, "attr_TexCoord0");
+		BindAttribLocation(program, 5, "attr_TexCoord1");
+		BindAttribLocation(program, 6, "attr_TexCoord2");
+		BindAttribLocation(program, 7, "attr_BoneIndexes");
+		BindAttribLocation(program, 8, "attr_BoneWeights");
+		BindAttribLocation(program, 9, "attr_LightStyles");
+		BindAttribLocation(program, 10, "attr_LightColor");
+		BindAttribLocation(program, 11, "attr_LightVecs");
+		for (unsigned style = 0; style < 4; ++style)
+		{
+			const std::string light = "attr_HdrVertexLight" + std::to_string(style);
+			const std::string direction = "attr_HdrVertexDirection" + std::to_string(style);
+			BindAttribLocation(program, HdrVertexAttributes::Light[style], light.c_str());
+			BindAttribLocation(program, HdrVertexAttributes::Direction[style], direction.c_str());
+		}
 		LinkProgram(program);
 		DeleteShader(vertex);
 		DeleteShader(pixel);
@@ -285,6 +318,215 @@ namespace
 		return value;
 	}
 
+	void TestHdrVertexStreams(const std::filesystem::path &root, GLuint hdr, const Target &output,
+							  const float lights[2][3], const float directions[2][3])
+	{
+		UseProgram(hdr);
+		Uniform4f(GetUniformLocation(hdr, "u_LightStyles"), 128, 256, 0, 0);
+		Draw(hdr, output);
+		const auto reference = Readback(output);
+		GLuint legacy = Program(
+			root, "varying vec4 var_Test; void main() { gl_FragColor = var_Test; }",
+			"attribute vec3 attr_Position; attribute vec4 attr_LightColor; varying vec4 var_Test; void main() { gl_Position = vec4(attr_Position,1); var_Test = attr_LightColor; }");
+		struct LegacyVertex
+		{
+			float position[3], color[4];
+		};
+		const LegacyVertex vertices[4] = { { { -1, -1, 0 }, { 0.125f, 0.25f, 0.5f, 1 } },
+										   { { 1, -1, 0 }, { 0.125f, 0.25f, 0.5f, 1 } },
+										   { { -1, 1, 0 }, { 0.125f, 0.25f, 0.5f, 1 } },
+										   { { 1, 1, 0 }, { 0.125f, 0.25f, 0.5f, 1 } } };
+		std::array<HdrVertexLighting::Vertex, 4> stream = {};
+		for (unsigned index = 0; index < stream.size(); ++index)
+			for (unsigned style = 0; style < 4; ++style)
+				for (unsigned c = 0; c < 3; ++c)
+				{
+					// Affine gradient across the quad; center should be 1.25x the
+					// constant-attribute reference, without RGB8/FP16 quantization.
+					stream[index].light[style][c] = style < 2 ? lights[style][c] * (0.5f + 0.5f * index) : 0;
+					stream[index].direction[style][c] = directions[style < 2 ? style : 0][c];
+				}
+		constexpr GLenum arrayBuffer = 0x8892, staticDraw = 0x88e4;
+		GLuint buffers[2], arrays[2];
+		GenBuffers(2, buffers);
+		GenVertexArrays(2, arrays);
+		BindBuffer(arrayBuffer, buffers[0]);
+		BufferData(arrayBuffer, sizeof(vertices), vertices, staticDraw);
+		BindBuffer(arrayBuffer, buffers[1]);
+		BufferData(arrayBuffer, sizeof(stream), stream.data(), staticDraw);
+		for (GLuint array : arrays)
+		{
+			BindVertexArray(array);
+			BindBuffer(arrayBuffer, buffers[0]);
+			EnableVertexAttribArray(0);
+			VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(LegacyVertex),
+								(void *)offsetof(LegacyVertex, position));
+			EnableVertexAttribArray(10);
+			VertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(LegacyVertex), (void *)offsetof(LegacyVertex, color));
+		}
+		BindVertexArray(arrays[1]);
+		BindBuffer(arrayBuffer, buffers[1]);
+		for (unsigned style = 0; style < 4; ++style)
+		{
+			EnableVertexAttribArray(HdrVertexAttributes::Light[style]);
+			VertexAttribPointer(HdrVertexAttributes::Light[style], 3, GL_FLOAT, GL_FALSE, sizeof(stream[0]),
+								(void *)(offsetof(HdrVertexLighting::Vertex, light) + style * 3 * sizeof(float)));
+			EnableVertexAttribArray(HdrVertexAttributes::Direction[style]);
+			VertexAttribPointer(HdrVertexAttributes::Direction[style], 3, GL_FLOAT, GL_FALSE, sizeof(stream[0]),
+								(void *)(offsetof(HdrVertexLighting::Vertex, direction) + style * 3 * sizeof(float)));
+		}
+		const auto render = [&](GLuint program, GLuint array)
+		{
+			UseProgram(program);
+			BindVertexArray(array);
+			BindFramebuffer(Framebuffer, output.id);
+			glViewport(0, 0, 1, 1);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			Check(glGetError() == GL_NO_ERROR, "HDR/legacy VAO streaming error");
+			return Readback(output);
+		};
+		for (unsigned repeat = 0; repeat < 3; ++repeat)
+		{
+			const auto ldr = render(legacy, arrays[0]);
+			for (unsigned c = 0; c < 4; ++c)
+				Near(ldr[c], vertices[0].color[c], "Legacy VAO was modified by HDR stream");
+			const auto result = render(hdr, arrays[1]);
+			for (unsigned c = 0; c < 4; ++c)
+				Near(result[c], reference[c] * (c < 3 ? 1.25f : 1.0f),
+					 "FP32 HDR stream layout/binding/interpolation mismatch", 0.001f);
+		}
+		BindVertexArray(0);
+		BindBuffer(arrayBuffer, 0);
+		DeleteVertexArrays(2, arrays);
+		DeleteBuffers(2, buffers);
+		UseProgram(hdr);
+		DeleteProgram(legacy);
+		std::cout << "PASS: separate FP32 HDR and legacy VAOs retain their stream bindings across switches\n";
+	}
+
+	void TestHdrVertexLighting(const std::filesystem::path &root)
+	{
+		Target output;
+		const float albedo[] = { 0.9f, 0.2f, 0.1f, 1 };
+		const float material[] = { 0, 0, 1, 0 };			 // rough dielectric, specular disabled
+		const float normalPixel[] = { 0.8f, 0.5f, 0.9f, 1 }; // tangent/world N=(0.6,0,0.8)
+		Texture color(Rgba32F, albedo), gloss(Rgba32F, material), normal(Rgba32F, normalPixel);
+		const float lights[2][3] = { { 1e6f, 200000, 1000 }, { 100, 300000, 2e6f } };
+		const float directions[2][3] = { { 0, 0, 1 }, { 0.8f, 0, 0.6f } };
+		const auto linear = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+		glFrontFace(GL_CW); // production studio front faces use the unflipped normal
+		for (bool decal : { false, true })
+			for (bool pbr : { false, true })
+				for (bool normalmapped : { false, true })
+					for (bool weighted : { false, true })
+					{
+						const std::string name = decal ? "forward/decal_studio" : "forward/scene_studio";
+						const std::string defines =
+							std::string(
+								"#define MAXSTUDIOBONES 1\n#define MAX_LIGHTSTYLES 256\n#define VERTEX_LIGHTING\n#define HDR_VERTEX_LIGHTING\n#define HAS_GLOSSMAP\n") +
+							(pbr ? "#define APPLY_PBS\n" : "") +
+							(normalmapped ? "#define HAS_NORMALMAP\n#define COMPUTE_TBN\n" : "") +
+							(weighted ? "#define APPLY_BONE_WEIGHTING\n" : "");
+						GLuint program = Program(root, defines + ShaderSourceFile(root, (name + "_fp.glsl").c_str()),
+												 defines + ShaderSourceFile(root, (name + "_vp.glsl").c_str()));
+						UseProgram(program);
+						BindTexture(color, 0);
+						BindTexture(gloss, 1);
+						BindTexture(normal, 2);
+						Uniform1i(GetUniformLocation(program, "u_ColorMap"), 0);
+						Uniform1i(GetUniformLocation(program, "u_DecalMap"), 0);
+						Uniform1i(GetUniformLocation(program, "u_GlossMap"), 1);
+						Uniform1i(GetUniformLocation(program, "u_NormalMap"), 2);
+						Uniform1i(GetUniformLocation(program, "u_BRDFApproxMap"), 1);
+						for (const char *sampler :
+							 { "u_EnvMap0", "u_EnvMap1", "u_SpecularMapIBL0", "u_SpecularMapIBL1" })
+							Uniform1i(GetUniformLocation(program, sampler), 4);
+						Uniform4f(GetUniformLocation(program, "u_RenderColor"), 1, 1, 1, 1);
+						Uniform1f(GetUniformLocation(program, "u_RenderAlpha"), 1);
+						Uniform4f(GetUniformLocation(program, "u_BonesArray[0]"), 1, 0, 0, 0);
+						Uniform4f(GetUniformLocation(program, "u_BonesArray[1]"), 0, 1, 0, 0);
+						Uniform4f(GetUniformLocation(program, "u_BonesArray[2]"), 0, 0, 1, 0);
+						VertexAttrib3f(1, 1, 0, 0);
+						VertexAttrib3f(2, 0, 1, 0);
+						VertexAttrib3f(3, 0, 0, 1);
+						VertexAttrib4f(4, 0.5f, 0.5f, 0.5f, 0.5f);
+						VertexAttrib4f(7, 0, 0, 0, 0);
+						VertexAttrib4f(8, 255, 0, 0, 0);
+						for (unsigned style = 0; style < 4; ++style)
+						{
+							const float *e = lights[style < 2 ? style : 0];
+							const float *l = directions[style < 2 ? style : 0];
+							VertexAttrib3f(HdrVertexAttributes::Light[style], style < 2 ? e[0] : 0,
+										   style < 2 ? e[1] : 0, style < 2 ? e[2] : 0);
+							VertexAttrib3f(HdrVertexAttributes::Direction[style], l[0], l[1], l[2]);
+						}
+						for (bool grazing : { false, true })
+						{
+							const float vx = grazing ? 0.995f : 0, vz = grazing ? 0.1f : 10;
+							Uniform3f(GetUniformLocation(program, "u_ViewOrigin"), vx, 0, vz);
+							const float viewLength = std::sqrt(vx * vx + vz * vz);
+							for (const auto weights :
+								 { std::array<float, 2>{ 128, 0 }, { 0, 128 }, { 128, 256 }, { 0, 0 } })
+							{
+								Uniform4f(GetUniformLocation(program, "u_LightStyles"), weights[0], weights[1], 0, 0);
+								Draw(program, output);
+								const auto pixel = Readback(output);
+								for (unsigned channel = 0; channel < 3; ++channel)
+								{
+									float expected = 0;
+									for (unsigned style = 0; style < 2; ++style)
+									{
+										const float *l = directions[style];
+										const float hx = l[0] + vx / viewLength, hz = l[2] + vz / viewLength;
+										const float halfLength = std::sqrt(hx * hx + hz * hz);
+										const float hdotv = (hx * vx + hz * vz) / (halfLength * viewLength);
+										const float kd =
+											pbr ? 0.98f * (1 - std::pow(std::clamp(1 - hdotv, 0.0f, 1.0f), 5.0f)) : 1;
+										const float cosine = normalmapped ? 0.6f * l[0] + 0.8f * l[2] : l[2];
+										expected +=
+											lights[style][channel] * (weights[style] / 128) * kd * cosine / l[2];
+									}
+									expected *=
+										(decal ? albedo[channel] : linear(albedo[channel])) / SphericalHarmonics::Pi;
+									Near(pixel[channel], expected,
+										 "HDR vertex lighting: styles, BRDF, normal maps or decal units", 0.003f);
+								}
+							}
+						}
+						if (pbr)
+						{
+							const float metal[] = { 0, 1, 1, 0 };
+							BindTexture(gloss, 1);
+							glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, metal);
+							Uniform4f(GetUniformLocation(program, "u_LightStyles"), 128, 256, 0, 0);
+							Draw(program, output);
+							const auto pixel = Readback(output);
+							for (unsigned c = 0; c < 3; ++c)
+								Near(pixel[c], 0, "HDR vertex metal acquired diffuse energy");
+							glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, material);
+						}
+						if (!decal && !pbr && !normalmapped && !weighted)
+						{
+							TestHdrVertexStreams(root, program, output, lights, directions);
+							VertexAttrib3f(HdrVertexAttributes::Light[0], lights[0][0], lights[0][1], lights[0][2]);
+							VertexAttrib3f(HdrVertexAttributes::Direction[0], 0, 0, -1);
+							Uniform4f(GetUniformLocation(program, "u_LightStyles"), 128, 0, 0, 0);
+							Uniform3f(GetUniformLocation(program, "u_ViewOrigin"), 0, 0, -10);
+							glFrontFace(GL_CCW);
+							Draw(program, output);
+							const auto backface = Readback(output);
+							for (unsigned c = 0; c < 3; ++c)
+								Near(backface[c], linear(albedo[c]) * lights[0][c] / SphericalHarmonics::Pi,
+									 "Two-sided HDR vertex light was amplified by a negative baked cosine", 0.003f);
+							glFrontFace(GL_CW);
+						}
+						DeleteProgram(program);
+					}
+		glFrontFace(GL_CCW);
+		std::cout
+			<< "PASS: production HDR vertex-light studio/decal shaders, FP32 range, per-style Fresnel, switched styles and normal maps\n";
+	}
+
 	void TestHdrProbeShaders(const std::filesystem::path &root)
 	{
 		const std::string include = ShaderSourceFile(root, "hdr_probes.h");
@@ -363,10 +605,14 @@ void main() {
 			const std::string name = std::string("forward/") + shader;
 			const std::string vertex = ShaderSourceFile(root, (name + "_vp.glsl").c_str());
 			const std::string fragment = ShaderSourceFile(root, (name + "_fp.glsl").c_str());
-			for (const char *variant :
-				 { "", "#define APPLY_PBS\n", "#define HAS_NORMALMAP\n#define COMPUTE_TBN\n",
-				   "#define APPLY_PBS\n#define HAS_NORMALMAP\n#define COMPUTE_TBN\n#define PARALLAX_OCCLUSION\n",
-				   "#define VERTEX_LIGHTING\n", "#define LIGHTING_FULLBRIGHT\n" })
+			for (
+				const char *variant :
+				{ "", "#define APPLY_PBS\n", "#define HAS_NORMALMAP\n#define COMPUTE_TBN\n",
+				  "#define APPLY_PBS\n#define HAS_NORMALMAP\n#define COMPUTE_TBN\n#define PARALLAX_OCCLUSION\n",
+				  "#define VERTEX_LIGHTING\n", "#define LIGHTING_FULLBRIGHT\n",
+				  "#define SURFACE_LIGHTING\n#define APPLY_STYLE0\n",
+				  "#define VERTEX_LIGHTING\n#define HDR_VERTEX_LIGHTING\n#define LIGHTING_FULLBRIGHT\n",
+				  "#define VERTEX_LIGHTING\n#define HDR_VERTEX_LIGHTING\n#define APPLY_PBS\n#define HAS_NORMALMAP\n#define COMPUTE_TBN\n#define PARALLAX_OCCLUSION\n" })
 			{
 				const std::string defines =
 					std::string("#define MAXSTUDIOBONES 1\n#define MAX_LIGHTSTYLES 256\n") + variant;
@@ -865,6 +1111,7 @@ int main(int argc, char **argv)
 		TestNumericalSafety(root);
 		TestExposureAdaptation(root);
 		TestHdrProbeShaders(root);
+		TestHdrVertexLighting(root);
 	}
 	catch (const std::exception &error)
 	{
