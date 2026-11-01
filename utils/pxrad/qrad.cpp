@@ -13,6 +13,7 @@
 #include "qrad.h"
 #include "bsp_extdata.h"
 #include "hdr_probe_field.h"
+#include "hdr_vertexlight.h"
 #include "app_info.h"
 #include "crashhandler.h"
 #include "build_info.h"
@@ -3252,6 +3253,7 @@ int main( int argc, char **argv )
 	{
 		SetPrimeXTChunk(BspExtData::HdrLightmaps, BspExtData::HdrVersion, nullptr, 0);
 		SetPrimeXTChunk(HdrProbes::Chunk, HdrProbes::Version, nullptr, 0);
+		SetPrimeXTChunk(HdrVertexLighting::Chunk, HdrVertexLighting::Version, nullptr, 0);
 	}
 
 	if( g_nummodels <= 0 )
