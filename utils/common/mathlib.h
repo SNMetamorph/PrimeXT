@@ -98,6 +98,8 @@ typedef half	hvec3_t[3];
 #define IS_NAN(x)		(((*(int *)&x) & (255<<23)) == (255<<23))
 
 #define AxisFromNormal( n )	( fabs( n[0] ) < NORMAL_EPSILON ) + ( fabs( n[1] ) < NORMAL_EPSILON ) + ( fabs( n[2] ) < NORMAL_EPSILON )
+// Keep the utility definition when WinSDK has already defined ARRAYSIZE.
+#undef ARRAYSIZE
 #define ARRAYSIZE( p )	(sizeof( p ) / sizeof( p[0] ))
 
 //
