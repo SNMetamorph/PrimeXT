@@ -20,6 +20,7 @@ GNU General Public License for more details.
 #include <mathlib.h>
 #include <stringlib.h>
 #include "gl_shader.h"
+#include "gl_vertexlight_hdr.h"
 #include "virtualfs.h"
 #include "gl_world.h"
 #include "gl_decals.h"
@@ -1169,6 +1170,11 @@ static void GL_SetDefaultVertexAttribs( glsl_program_t *shader )
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_VECS, "attr_LightVecs" );
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_NUMS0, "attr_LightNums0" );
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_NUMS1, "attr_LightNums1" );
+	for (unsigned style = 0; style < 4; ++style)
+	{
+		pglBindAttribLocationARB(shader->handle, HdrVertexAttributes::Light[style], va("attr_HdrVertexLight%u",style));
+		pglBindAttribLocationARB(shader->handle, HdrVertexAttributes::Direction[style], va("attr_HdrVertexDirection%u",style));
+	}
 }
 
 static void GL_ParseProgramVertexAttribs( glsl_program_t *shader )

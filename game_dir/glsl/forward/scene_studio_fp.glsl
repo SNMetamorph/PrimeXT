@@ -25,6 +25,7 @@ GNU General Public License for more details.
 #include "fog.h"
 #include "alpha2coverage.h"
 #include "hdr_probes.h"
+#include "hdr_vertexlight.h"
 
 uniform sampler2D	u_ColorMap;
 uniform sampler2D	u_NormalMap;
@@ -141,6 +142,13 @@ void main( void )
 #else
 	vec3 worldNormal = N;
 #endif
+#if defined( HDR_VERTEX_LIGHTING )
+	lighting = HdrVertexLighting(worldNormal, u_ViewOrigin - var_Position, albedo.rgb, mat);
+#if defined( APPLY_PBS )
+	vec3 hdrPrefiltered = CubemapSpecularIBLProbe(var_Position, u_ViewOrigin, worldNormal, mat.smoothness);
+	lighting.specular += ComputeSpecularIBL(N, V, albedo.rgb, hdrPrefiltered, mat) * mat.ambientOcclusion;
+#endif
+#else
 	if (u_HdrProbeEnabled != 0)
 	{
 		vec3 irradiance = HdrProbeIrradiance(worldNormal);
@@ -200,6 +208,7 @@ void main( void )
 
 #endif // SURFACE_LIGHTING
 	}
+#endif // HDR_VERTEX_LIGHTING
 
 #if defined( APPLY_PBS )
 	result.rgb = (result.rgb / M_PI) * lighting.diffuse;

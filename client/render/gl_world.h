@@ -123,10 +123,16 @@ namespace HdrProbes
 	struct Field;
 }
 
+namespace HdrVertexLighting
+{
+	struct Field;
+}
+
 typedef struct
 {
 	char		name[64];		// to avoid reloading on same
 	HdrProbes::Field *hdrProbes; // independent of LDR leaflights and HDR lightmaps
+	HdrVertexLighting::Field *hdrVertexLighting;
 
 	word		features;		// world features
 

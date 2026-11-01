@@ -2160,6 +2160,7 @@ static void Mod_FreeWorld( model_t *mod )
 {
 	if (world->hdrLightSamples) Mem_Free(world->hdrLightSamples);
 	R_FreeHdrProbes();
+	R_FreeHdrVertexLighting();
 	if (world->hdrFirstSample) Mem_Free(world->hdrFirstSample);
 	world->hdrLightSamples = nullptr;
 	world->hdrFirstSample = nullptr;
