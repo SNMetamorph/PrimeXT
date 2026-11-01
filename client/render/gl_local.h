@@ -855,6 +855,12 @@ namespace HdrProbes
 bool R_SampleHdrProbes(const Vector &point, Vector coefficients[9], HdrProbes::Query **cache = nullptr);
 void R_FreeHdrProbeQuery(HdrProbes::Query *&query);
 void R_FreeHdrProbes();
+namespace HdrVertexLighting
+{
+	struct Model;
+}
+const HdrVertexLighting::Model *R_HdrVertexModel(const dmodelvertlight_t *legacy);
+void R_FreeHdrVertexLighting();
 void R_DrawHdrProbes();
 void R_LightForSky( const Vector &point, mstudiolight_t *light );
 void R_LightVec( const Vector &point, mstudiolight_t *light, bool ambient );

@@ -19,11 +19,12 @@ GNU General Public License for more details.
 #include "skinning.h"
 #include "indirect.h"
 #include "tnbasis.h"
+#include "hdr_vertexlight.h"
 
 attribute vec3	attr_Position;
 attribute vec4	attr_TexCoord0;
 
-#if defined (VERTEX_LIGHTING)
+#if defined( VERTEX_LIGHTING ) && !defined( HDR_VERTEX_LIGHTING )
 attribute vec4	attr_LightColor;
 attribute vec4	attr_LightVecs;
 #endif
@@ -79,7 +80,9 @@ void main( void )
 
 // compute studio vertex lighting
 #if !defined( LIGHTING_FULLBRIGHT )
-#if defined (VERTEX_LIGHTING)
+#if defined( HDR_VERTEX_LIGHTING )
+	SetHdrVertexLighting(srcN);
+#elif defined (VERTEX_LIGHTING)
 	vec3 lightmap = vec3( 0.0 );
 	vec3 deluxmap = vec3( 0.0 );
 

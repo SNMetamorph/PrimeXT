@@ -21,6 +21,7 @@ GNU General Public License for more details.
 #include "material.h"
 #include "fog.h"
 #include "hdr_probes.h"
+#include "hdr_vertexlight.h"
 
 uniform sampler2D	u_DecalMap;
 uniform sampler2D	u_ColorMap;
@@ -108,14 +109,17 @@ void main( void )
 #if defined( LIGHTVEC_DEBUG )
 	lighting.diffuse = ( normalize( N + L ) + 1.0 ) * 0.5;
 #else // !LIGHTVEC_DEBUG
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+	mat3 tbn = mat3(normalize(var_HdrProbeTBN[0]), normalize(var_HdrProbeTBN[1]), normalize(var_HdrProbeTBN[2]));
+	vec3 worldNormal = normalize(tbn * N);
+#else
+	vec3 worldNormal = N;
+#endif
+#if defined( HDR_VERTEX_LIGHTING )
+	lighting = HdrVertexLighting(worldNormal, u_ViewOrigin - var_Position, albedo.rgb, mat);
+#else
 	if (u_HdrProbeEnabled != 0)
 	{
-#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
-		mat3 tbn = mat3(normalize(var_HdrProbeTBN[0]), normalize(var_HdrProbeTBN[1]), normalize(var_HdrProbeTBN[2]));
-		vec3 worldNormal = normalize(tbn * N);
-#else
-		vec3 worldNormal = N;
-#endif
 		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, HdrProbeIrradiance(worldNormal), mat) * mat.ambientOcclusion;
 #if !defined( APPLY_PBS )
 		lighting.diffuse /= M_PI;
@@ -137,6 +141,7 @@ void main( void )
 		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight + var_DiffuseLight, mat);
 #endif // HAS_NORMALMAP
 	}
+#endif // HDR_VERTEX_LIGHTING
 #endif // LIGHTVEC_DEBUG
 #if defined( APPLY_PBS )
 	result.rgb = (result.rgb / M_PI) * lighting.diffuse;

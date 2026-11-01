@@ -31,6 +31,7 @@ GNU General Public License for more details.
 #define SHADER_USE_CUBEMAPS			BIT( 4 )
 #define SHADER_USE_SCREENCOPY		BIT( 5 )
 #define SHADER_ADDITIVE				BIT( 6 )
+#define SHADER_HDR_VERTEX_LIGHTING BIT( 7 )
 
 #define SHADER_STATUS_OK		( SHADER_PROGRAM_LINKED|SHADER_VERTEX_COMPILED|SHADER_FRAGMENT_COMPILED )
 #define CheckShader( shader )		( shader && shader->status == SHADER_STATUS_OK )

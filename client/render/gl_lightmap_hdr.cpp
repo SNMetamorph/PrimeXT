@@ -10,6 +10,7 @@
 #include "gl_cvars.h"
 #include "bsp_extdata.h"
 #include "hdr_probe_field.h"
+#include "hdr_vertexlight.h"
 #include "filesystem_utils.h"
 
 const uint16_t *R_HdrLightmapSamples(const msurface_t *surf)
@@ -95,6 +96,30 @@ static bool Mod_ReadHdrLightmaps(const uint8_t *data, size_t size, size_t ldrSiz
 		}
 		else
 			ALERT(at_warning, "Invalid or unsupported HDR probes; using legacy studio lighting\n");
+	}
+	const ChunkView *vertices = nullptr;
+	bool duplicateVertices = false;
+	for (const ChunkView &chunk : chunks)
+	{
+		if (chunk.type != HdrVertexLighting::Chunk)
+			continue;
+		if (vertices)
+			duplicateVertices = true;
+		vertices = &chunk;
+	}
+	if (vertices)
+	{
+		HdrVertexLighting::Field field;
+		if (!duplicateVertices && HdrVertexLighting::Parse(*vertices, field)
+			&& world->vertex_lighting && field.models.size() == size_t(world->vertex_lighting->nummodels))
+		{
+			R_FreeHdrVertexLighting();
+			world->hdrVertexLighting = new HdrVertexLighting::Field(std::move(field));
+			ALERT(at_aiconsole, "Loaded HDR vertex lighting for %u static-model caches\n",
+				unsigned(world->hdrVertexLighting->models.size()));
+		}
+		else
+			ALERT(at_warning, "Invalid or unsupported HDR vertex lighting; using VLIT\n");
 	}
 	const ChunkView *lighting = nullptr;
 	for (const ChunkView &chunk : chunks)
