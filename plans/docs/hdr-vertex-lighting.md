@@ -24,6 +24,22 @@ cannot recover styles lost upstream. Full rebakes remove stale HVLT, including
 LDR rebakes. `-onlylights` preserves it. `-nohdrprobes` does not disable HVLT.
 GoldSrc compatibility does not emit HVLT.
 
+### Missing HDR vertex output
+
+`-hdr` is sufficient for eligible vertex-lit models; no extra enable switch is
+required. The output line `HDR vertex lighting: ... models` is printed when
+HVLT is serialized. If no model caches were selected, the compiler now reports
+that explicitly and shows up to eight model-lighting entities with their model
+path, load status, vertex count, effective vertex-light flag, spawnflags and
+`zhlt_modellightmap`. A compiler built without vertex-light support and GoldSrc
+compatibility mode are reported separately.
+
+Model/texture load warnings normally use developer verbosity and can otherwise
+be invisible. For diagnosis run `pxrad -hdr -dev 3 map.bsp` and inspect the full
+log for missing MDL/T.mdl files, invalid model headers and filesystem/game paths.
+Also verify that the invoked executable is the rebuilt pxrad and the compiled
+BSP actually contains the intended `env_static` entities.
+
 ## Binding and GPU data
 
 Runtime validates the format and binds each record only if cache ID, model CRC,
