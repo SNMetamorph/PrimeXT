@@ -2728,6 +2728,9 @@ void RadWorld( void )
 	
 	FinalLightVertex();
 	Msg( "\n" );
+#else
+	if (g_hdr)
+		Msg("^3Warning:^7 HDR vertex lighting: this pxrad was built without HLRAD_VERTEXLIGHTING; HVLT will not be written\n");
 #endif
 
 #ifdef HLRAD_AMBIENTCUBES

@@ -978,10 +978,38 @@ void VertexIndirectBlend( void )
 
 void FinalLightVertex( void )
 {
-	if( !g_vertexlight_modnum ) return;
+	const bool bakeHdr = g_hdr && g_compatibility_mode != CompatibilityMode::GoldSrc;
+	if (g_hdr && !bakeHdr)
+		Msg("HDR vertex lighting: disabled by GoldSrc compatibility mode\n");
+	if (!g_vertexlight_modnum)
+	{
+		if (bakeHdr)
+		{
+			Msg("HDR vertex lighting: no eligible model caches; HVLT will not be written\n");
+			unsigned candidates = 0;
+			for (int i = 1; i < g_numentities; ++i)
+			{
+				entity_t *entity = &g_entities[i];
+				const char *classname = ValueForKey(entity, "classname");
+				if (Q_strcmp(classname, "env_static") && Q_strcmp(classname, "misc_model")
+					&& !BoolForKey(entity, "zhlt_vertexlight") && !BoolForKey(entity, "zhlt_modellightmap"))
+					continue;
+				++candidates;
+				if (candidates > 8)
+					continue;
+				const bool modelLoaded = entity->cache && (entity->modtype == mod_studio || entity->modtype == mod_alias);
+				const tmesh_t *mesh = modelLoaded ? (const tmesh_t *)entity->cache : nullptr;
+				Msg("  entity %d: %s model=\"%s\", loaded=%d, vertices=%d, vertex_flag=%d, spawnflags=%d, zhlt_modellightmap=%d\n",
+					i, classname, ValueForKey(entity, "model"), int(modelLoaded), mesh ? mesh->numverts : 0,
+					mesh ? int(!!FBitSet(mesh->flags, FMESH_VERTEX_LIGHTING)) : 0,
+					IntForKey(entity, "spawnflags"), int(BoolForKey(entity, "zhlt_modellightmap")));
+			}
+			Msg("  %u model-lighting entities found (first 8 shown); check model paths, MDL/T.mdl files, flags and -dev 3 load warnings\n", candidates);
+		}
+		return;
+	}
 
 	AllocVertexLighting();
-	const bool bakeHdr = g_hdr && g_compatibility_mode != CompatibilityMode::GoldSrc;
 	if (bakeHdr)
 		g_hdrVertexLighting.models.resize(g_vertexlight_modnum);
 
