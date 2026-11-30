@@ -5,6 +5,7 @@
 #include "enginecallback.h"
 #include "vgui_support_int.h"
 #include "render_api/renderer_public.h"
+#include <string>
 
 CImGuiManager &g_ImGuiManager = CImGuiManager::GetInstance();
 
