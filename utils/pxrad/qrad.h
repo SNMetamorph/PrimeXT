@@ -43,6 +43,7 @@
 #define DEFAULT_COMPAT_MODE		CompatibilityMode::PrimeXT
 #define DLIGHT_THRESHOLD		0.0f
 #define DEFAULT_GLOBAL_SCALE	0.5f
+#define DEFAULT_HDR_SCALE		1.0f
 #define DEFAULT_LIGHTPROBE_EPSILON	0.1f
 #define	STUDIO_SURFACE_HIT		-2
 #define PATCH_MAX_TRACE_ORIGINS	8
@@ -234,6 +235,9 @@ struct trace_t
 	//gi from studiomodels
 	vec3_t	light[MAXLIGHTMAPS];
 	byte	styles[MAXLIGHTMAPS];
+	// Conversion from the legacy studio GI payload to outgoing radiance.
+	// Two-sided tracing already includes its historical 1/pi factor.
+	float studioRadianceScale;
 };
 
 #ifdef HALF_FLOAT_TRANSFERS
@@ -420,6 +424,7 @@ extern vec_t	g_blur;
 extern size_t	g_compatibility_mode;
 
 extern bool		g_hdrcompresslog;
+extern bool		g_hdr;
 extern bool		g_tonemap;
 extern bool		g_accurate_trans;
 extern bool		g_fastsky;
@@ -431,6 +436,7 @@ extern bool		g_delambert;
 extern bool		g_worldspace;
 extern bool		g_studiolegacy;
 extern vec_t	g_scale;
+extern vec_t	g_hdr_scale;
 extern rgbdata_t	*g_skytextures[6];
 extern vec_t	g_lightprobeepsilon;
 extern int		g_lightprobesamples;
@@ -450,6 +456,13 @@ extern bool		g_patchaa;
 // ambientcube.c
 //
 void ComputeLeafAmbientLighting( void );
+void ComputeHdrProbes();
+extern bool g_hdrprobes;
+extern float g_hdrprobe_min_step, g_hdrprobe_max_step;
+extern float g_hdrprobe_error;
+extern int g_hdrprobe_rays, g_hdrprobe_budget;
+extern directlight_t *g_directlights;
+vec_t GetLightDenominator(const directlight_t *light, vec_t distance);
 bool R_GetDirectLightFromSurface( dface_t *surf, const vec3_t point, lightpoint_t *info, bool no_texlight = false );
 
 
@@ -501,6 +514,7 @@ void GetPhongNormal( int facenum, const vec3_t spot, vec3_t phongnormal );
 void GetPhongNormal2( int facenum, const vec3_t spot, vec3_t phongnormal );
 void FreeFaceLights( void );
 void ReduceLightmap( void );
+void WriteHdrLightmaps();
 void LoadEnvSkyTextures( void );
 void FreeEnvSkyTextures( void );
 void GetEnvSkyColor( const vec3_t dir, vec3_t color );

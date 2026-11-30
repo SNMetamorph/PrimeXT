@@ -11,6 +11,9 @@
 // qrad.c
 
 #include "qrad.h"
+#include "bsp_extdata.h"
+#include "hdr_probe_field.h"
+#include "hdr_vertexlight.h"
 #include "app_info.h"
 #include "crashhandler.h"
 #include "build_info.h"
@@ -59,6 +62,7 @@ vec_t		g_gamma = DEFAULT_GAMMA;
 vec3_t		g_reflectivity[MAX_MAP_TEXTURES];
 vec_t		g_texgamma = DEFAULT_TEXREFLECTGAMMA;
 bool		g_hdrcompresslog = false;
+bool		g_hdr = false;
 bool		g_tonemap = false;
 bool		g_accurate_trans = false;
 bool		g_fastsky = false;
@@ -70,6 +74,7 @@ bool		g_delambert = false;
 bool		g_worldspace = false;
 bool		g_studiolegacy = false;
 vec_t		g_scale = DEFAULT_GLOBAL_SCALE;
+vec_t		g_hdr_scale = DEFAULT_HDR_SCALE;
 rgbdata_t	*g_skytextures[6];
 vec_t		g_lightprobeepsilon = DEFAULT_LIGHTPROBE_EPSILON;
 int			g_lightprobesamples = 256;
@@ -2723,6 +2728,9 @@ void RadWorld( void )
 	
 	FinalLightVertex();
 	Msg( "\n" );
+#else
+	if (g_hdr)
+		Msg("^3Warning:^7 HDR vertex lighting: this pxrad was built without HLRAD_VERTEXLIGHTING; HVLT will not be written\n");
 #endif
 
 #ifdef HLRAD_AMBIENTCUBES
@@ -2731,11 +2739,13 @@ void RadWorld( void )
 	}
 #endif
 
+	ComputeHdrProbes();
 	DeleteDirectLights ();
 
 #ifndef HLRAD_PARANOIA_BUMP
 	ReduceLightmap();
 #endif
+	WriteHdrLightmaps();
 
 	FreeFaceLights();
 
@@ -2776,6 +2786,10 @@ static void PrintRadSettings( void )
 	Msg( "developer             [ %7d ] [ %7d ]\n", GetDeveloperLevel(), DEFAULT_DEVELOPER );
 	Msg( "fast rad              [ %7s ] [ %7s ]\n", g_fastmode ? "on" : "off", DEFAULT_FASTMODE ? "on" : "off" );
 	Msg( "extra rad             [ %7s ] [ %7s ]\n", g_extra ? "on" : "off", DEFAULT_EXTRAMODE ? "on" : "off" );
+	Msg( "HDR BSP lightmaps     [ %7s ] [     off ]\n", g_hdr ? "on" : "off" );
+	Msg( "LDR output scale      [ %7.3f ] [ %7.3f ]\n", double(g_scale), double(DEFAULT_GLOBAL_SCALE) );
+	if (g_hdr)
+		Msg("HDR output scale      [ %7.3f ] [ %7.3f ]\n", double(g_hdr_scale), double(DEFAULT_HDR_SCALE));
 	Msg( "bounces               [ %7d ] [ %7d ]\n", g_numbounce, DEFAULT_BOUNCE );
 	Q_snprintf( buf1, sizeof( buf1 ), "%3.3f", g_smoothvalue );
 	Q_snprintf( buf2, sizeof( buf2 ), "%3.3f", DEFAULT_SMOOTHVALUE );
@@ -2838,9 +2852,19 @@ static void PrintRadUsage( void )
 	Msg( "    -onlylights    : update only worldlights lump\n" );
 	Msg( "    -compat <type> : enable compatibility mode (goldsrc/xashxt)\n" );
 
-	Msg( "    -scale #.#     : global light scaling factor. default is %f\n", DEFAULT_GLOBAL_SCALE );
+	Msg( "    -scale #.#     : output scaling (LDR default %g, HDR default %g); explicit value applies to both\n",
+		double(DEFAULT_GLOBAL_SCALE), double(DEFAULT_HDR_SCALE) );
 	Msg( "    -texgamma #.#  : texture gamma. default is %f\n", DEFAULT_TEXREFLECTGAMMA );
 	Msg( "    -hdrcompresslog: compress hdr lightmap to ldr using logarithmic profile\n" );
+	Msg( "    -hdr           : add linear RGB16F BSP lightmaps (keeps LDR fallback)\n" );
+	Msg( "                     light_environment Brightness/Shade use lux; -envsky is unsupported\n" );
+	Msg( "                     also writes independent HDR SH9 probes (HPRB)\n" );
+	Msg( "    -nohdrprobes   : omit HDR probes while retaining HDR lightmaps\n" );
+	Msg( "    -hdrprobe-minstep # : finest probe spacing, default 32 (minimum 4)\n" );
+	Msg( "    -hdrprobe-maxstep # : coarsest probe spacing, default 128\n" );
+	Msg( "    -hdrprobe-rays #    : radiance rays per probe, default 256 (64..4096)\n" );
+	Msg( "    -hdrprobe-budget #  : maximum probe count, default 32768\n" );
+	Msg( "    -hdrprobe-error #   : relative SH pilot error, default 0.15 (0.01..1)\n" );
 	Msg( "    -tonemap       : apply tonemapping\n" );
 	Msg( "    -accurate_trans: accurate radiosity patch transfers calculation\n" );
 	Msg( "    -fastsky       : less sky samples for outdoors\n" );
@@ -2955,9 +2979,47 @@ int main( int argc, char **argv )
 			g_texgamma = (float)atof( argv[i+1] );
 			i++;
 		}
+		else if( !Q_strcmp( argv[i], "-hdr" ))
+		{
+			g_hdr = true;
+		}
 		else if( !Q_strcmp( argv[i], "-hdrcompresslog" ))
 		{
 			g_hdrcompresslog = true;
+		}
+		else if( !Q_strcmp( argv[i], "-nohdrprobes" ))
+			g_hdrprobes = false;
+		else if( !Q_strcmp( argv[i], "-hdrprobe-error" ))
+		{
+			if( i + 1 >= argc )
+				COM_FatalError( "Missing value for %s\n", argv[i] );
+			char *end = nullptr;
+			const double value = strtod( argv[i + 1], &end );
+			if( !end || end == argv[i + 1] || *end || !std::isfinite( value ) || value < 0.01 || value > 1 )
+				COM_FatalError( "-hdrprobe-error must be in 0.01..1\n" );
+			g_hdrprobe_error = float( value );
+			++i;
+		}
+		else if( !Q_strcmp( argv[i], "-hdrprobe-minstep" ) || !Q_strcmp( argv[i], "-hdrprobe-maxstep" )
+			|| !Q_strcmp( argv[i], "-hdrprobe-rays" ) || !Q_strcmp( argv[i], "-hdrprobe-budget" ))
+		{
+			if( i + 1 >= argc )
+				COM_FatalError( "Missing value for %s\n", argv[i] );
+			char *end = nullptr;
+			const double value = strtod( argv[i + 1], &end );
+			if( !end || end == argv[i + 1] || *end || !std::isfinite( value ) || value < 1 || value > HdrProbes::MaxProbes )
+				COM_FatalError( "Invalid value for %s: %s\n", argv[i], argv[i + 1] );
+			if(( !Q_strcmp( argv[i], "-hdrprobe-rays" ) || !Q_strcmp( argv[i], "-hdrprobe-budget" )) && std::floor( value ) != value )
+				COM_FatalError( "%s requires an integer\n", argv[i] );
+			if( !Q_strcmp( argv[i], "-hdrprobe-minstep" ))
+				g_hdrprobe_min_step = float( value );
+			else if( !Q_strcmp( argv[i], "-hdrprobe-maxstep" ))
+				g_hdrprobe_max_step = float( value );
+			else if( !Q_strcmp( argv[i], "-hdrprobe-rays" ))
+				g_hdrprobe_rays = int( value );
+			else
+				g_hdrprobe_budget = int( value );
+			++i;
 		}
 		else if( !Q_strcmp( argv[i], "-tonemap" ))
 		{
@@ -3004,6 +3066,7 @@ int main( int argc, char **argv )
 		else if( !Q_strcmp( argv[i], "-scale" ))
 		{
 			g_scale = (float)atof( argv[i+1] );
+			g_hdr_scale = g_scale;
 			i++;
 		}
 		else if( !Q_strcmp( argv[i], "-lightprobeepsilon" ))
@@ -3131,6 +3194,22 @@ int main( int argc, char **argv )
 		exit(1);
 	}
 
+	if (g_hdr && g_onlylights)
+		COM_FatalError("-hdr cannot be combined with -onlylights (no lightmaps are baked)\n");
+	if (g_hdrprobes && g_hdr && (g_hdrprobe_min_step < 4 || g_hdrprobe_max_step < g_hdrprobe_min_step
+		|| g_hdrprobe_max_step > 4096 || g_hdrprobe_rays < 64 || g_hdrprobe_rays > 4096
+		|| g_hdrprobe_budget < 8))
+		COM_FatalError("HDR probes require 4 <= minstep <= maxstep <= 4096, 64..4096 rays and a budget of at least 8\n");
+	if (g_hdr && g_envsky)
+		COM_FatalError("-hdr cannot use -envsky: LDR skybox textures have no calibrated illuminance; use light_environment Shade in lux\n");
+	if (g_hdr && (!std::isfinite(g_hdr_scale) || g_hdr_scale < 0.0f
+		|| !std::isfinite(g_direct_scale) || g_direct_scale < 0.0f))
+		COM_FatalError("HDR light scales must be finite and nonnegative\n");
+#ifdef HLRAD_PARANOIA_BUMP
+	if (g_hdr)
+		COM_FatalError("-hdr is not supported by the Paranoia 1 bump-lightmap format\n");
+#endif
+
 	start = I_FloatTime ();
 
 	Sys_InitLogAppend( va( "%s.log", source ));
@@ -3170,6 +3249,15 @@ int main( int argc, char **argv )
 	COM_DefaultExtension( source, ".bsp" );
 
 	LoadBSPFile( source );
+
+	// A full rebake invalidates old HDR, including when -hdr is omitted.
+	// -onlylights preserves the existing lightmaps and their extension data.
+	if (!g_onlylights)
+	{
+		SetPrimeXTChunk(BspExtData::HdrLightmaps, BspExtData::HdrVersion, nullptr, 0);
+		SetPrimeXTChunk(HdrProbes::Chunk, HdrProbes::Version, nullptr, 0);
+		SetPrimeXTChunk(HdrVertexLighting::Chunk, HdrVertexLighting::Version, nullptr, 0);
+	}
 
 	if( g_nummodels <= 0 )
 		COM_FatalError( "map %s without any models\n", source );

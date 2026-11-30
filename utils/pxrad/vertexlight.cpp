@@ -9,6 +9,7 @@
 ****/
 
 #include "qrad.h"
+#include "hdr_vertexlight.h"
 #include "model_trace.h"
 #include "../../engine/studio.h"
 
@@ -26,6 +27,7 @@ static entity_t	*g_vertexlight[MAX_MAP_MODELS];
 static int	g_vertexlight_modnum;
 static vertremap_t	*g_vertexlight_indexes;
 static uint	g_vertexlight_numindexes;
+static HdrVertexLighting::Field g_hdrVertexLighting;
 
 static vec3_t g_box_directions[6] = 
 {
@@ -581,6 +583,16 @@ void FinalLightVertex( int modelnum, int threadnum = -1 )
 
 	dml = (dmodelvertlight_t *)((byte *)g_dvlightdata + l->dataofs[modelnum]);
 	ASSERT( dml->numverts == mesh->numverts );
+	HdrVertexLighting::Model *hdr = nullptr;
+	if (g_hdr && g_compatibility_mode != CompatibilityMode::GoldSrc)
+	{
+		hdr = &g_hdrVertexLighting.models[modelnum];
+		hdr->crc = dml->modelCRC;
+		std::memcpy(hdr->styles.data(), dml->styles, MAXLIGHTMAPS);
+		for (unsigned i = 0; i < HdrVertexLighting::Submodels; ++i)
+			hdr->submodels[i] = { uint32_t(dml->submodels[i].submodel_offset), uint32_t(dml->submodels[i].vertex_offset) };
+		hdr->vertices.resize(mesh->numverts);
+	}
 
 	minlight = FloatForKey( mapent, "_minlight" );
 	if( minlight < 1.0 ) minlight *= 128.0f; // GoldSrc
@@ -589,6 +601,7 @@ void FinalLightVertex( int modelnum, int threadnum = -1 )
 	if( g_lightbalance )
 		minlight *= g_direct_scale;
 	if( g_numbounce > 0 ) minlight = 0.0f; // ignore for radiosity
+	const float hdrMinlight = g_hdr ? powf(Q_max(0.0f, minlight) / 255.0f, 1.0f / g_gamma) : 0.0f;
 
 	vertexblur = BoolForKey( mapent, "zhlt_vertexblur" );
 	vertexblur = vertexblur || g_vertexblur;
@@ -717,6 +730,22 @@ void FinalLightVertex( int modelnum, int threadnum = -1 )
 			vec_t avg = VectorAvg( lb );
 			if (avg > 0.0f)
 				VectorScale( direction, 1.0f / avg, direction );		
+
+			if (hdr)
+			{
+				// Capture linear irradiance and world-space direction before the
+				// legacy delambert/gamma/tonemap/RGB8 output path changes lb.
+				vec3_t hdrDirection;
+				VectorCopy( direction, hdrDirection );
+				if (VectorIsNull(hdrDirection))
+					VectorCopy( tv->normal, hdrDirection );
+				VectorNormalize(hdrDirection);
+				for (unsigned channel = 0; channel < 3; ++channel)
+				{
+					hdr->vertices[i].light[k][channel] = Q_max(lb[channel] * g_hdr_scale, hdrMinlight);
+					hdr->vertices[i].direction[k][channel] = hdrDirection[channel];
+				}
+			}
 
 			if( g_delambert )
 			{
@@ -949,11 +978,52 @@ void VertexIndirectBlend( void )
 
 void FinalLightVertex( void )
 {
-	if( !g_vertexlight_modnum ) return;
+	const bool bakeHdr = g_hdr && g_compatibility_mode != CompatibilityMode::GoldSrc;
+	if (g_hdr && !bakeHdr)
+		Msg("HDR vertex lighting: disabled by GoldSrc compatibility mode\n");
+	if (!g_vertexlight_modnum)
+	{
+		if (bakeHdr)
+		{
+			Msg("HDR vertex lighting: no eligible model caches; HVLT will not be written\n");
+			unsigned candidates = 0;
+			for (int i = 1; i < g_numentities; ++i)
+			{
+				entity_t *entity = &g_entities[i];
+				const char *classname = ValueForKey(entity, "classname");
+				if (Q_strcmp(classname, "env_static") && Q_strcmp(classname, "misc_model")
+					&& !BoolForKey(entity, "zhlt_vertexlight") && !BoolForKey(entity, "zhlt_modellightmap"))
+					continue;
+				++candidates;
+				if (candidates > 8)
+					continue;
+				const bool modelLoaded = entity->cache && (entity->modtype == mod_studio || entity->modtype == mod_alias);
+				const tmesh_t *mesh = modelLoaded ? (const tmesh_t *)entity->cache : nullptr;
+				Msg("  entity %d: %s model=\"%s\", loaded=%d, vertices=%d, vertex_flag=%d, spawnflags=%d, zhlt_modellightmap=%d\n",
+					i, classname, ValueForKey(entity, "model"), int(modelLoaded), mesh ? mesh->numverts : 0,
+					mesh ? int(!!FBitSet(mesh->flags, FMESH_VERTEX_LIGHTING)) : 0,
+					IntForKey(entity, "spawnflags"), int(BoolForKey(entity, "zhlt_modellightmap")));
+			}
+			Msg("  %u model-lighting entities found (first 8 shown); check model paths, MDL/T.mdl files, flags and -dev 3 load warnings\n", candidates);
+		}
+		return;
+	}
 
 	AllocVertexLighting();
+	if (bakeHdr)
+		g_hdrVertexLighting.models.resize(g_vertexlight_modnum);
 
 	RunThreadsOnIndividual( g_vertexlight_modnum, true, FinalLightVertex );
+	if (bakeHdr)
+	{
+		std::vector<uint8_t> bytes;
+		if (!HdrVertexLighting::Serialize(g_hdrVertexLighting, bytes))
+			COM_FatalError("Invalid HDR vertex lighting or BSP extension size limit exceeded\n");
+		SetPrimeXTChunk(HdrVertexLighting::Chunk, HdrVertexLighting::Version, bytes.data(), bytes.size());
+		Msg("HDR vertex lighting: %u models, %s (FP32 linear irradiance and world directions)\n",
+			unsigned(g_hdrVertexLighting.models.size()), Q_memprint(bytes.size()));
+		g_hdrVertexLighting = {};
+	}
 
 	Mem_Free( g_vertexlight_indexes );
 	g_vertexlight_indexes = NULL;

@@ -1800,6 +1800,14 @@ void CStudioModelRenderer :: StudioStaticLight( cl_entity_t *ent, mstudiolight_t
 	for( int i = 0; i < 6; i++ )
 		InterpolateOrigin( m_pModelInstance->oldlight.ambient[i], m_pModelInstance->newlight.ambient[i], light->ambient[i], frac );
 
+	// Sample the visible model volume, not its often floor-level entity origin.
+	// Do not temporally drag old HDR lighting through walls or across teleports.
+	if (!staticEntity && world->hdrProbes && CVAR_TO_BOOL(gl_hdr))
+	{
+		const Vector point = (m_pModelInstance->absmin + m_pModelInstance->absmax) * 0.5f;
+		light->hasHdrProbes = R_SampleHdrProbes(point, light->hdrProbeSH, &m_pModelInstance->hdrProbeQuery);
+	}
+
 	// find worldlights for dynamic lighting
 	if( FBitSet( m_pModelInstance->info_flags, MF_POSITION_CHANGED ) && !staticEntity)
 	{
@@ -2143,7 +2151,7 @@ ChooseStudioProgram
 Select the program for mesh (diffuse\bump\debug)
 ===============
 */
-word CStudioModelRenderer :: ChooseStudioProgram( studiohdr_t *phdr, mstudiomaterial_t *mat, bool lightpass )
+word CStudioModelRenderer :: ChooseStudioProgram( studiohdr_t *phdr, mstudiomaterial_t *mat, bool lightpass, bool hdrVertexStream )
 {
 	bool bone_weights = FBitSet( m_pStudioHeader->flags, STUDIO_HAS_BONEWEIGHTS ) != 0;
 	int lightmode = LIGHTSTATIC_NONE;
@@ -2162,7 +2170,7 @@ word CStudioModelRenderer :: ChooseStudioProgram( studiohdr_t *phdr, mstudiomate
 	}
 	else
 	{
-		return ShaderSceneForward( mat, lightmode, bone_weights, phdr->numbones );
+		return ShaderSceneForward( mat, lightmode, bone_weights, phdr->numbones, hdrVertexStream );
 	}
 }
 
@@ -2243,7 +2251,7 @@ void CStudioModelRenderer :: AddMeshToDrawList( studiohdr_t *phdr, vbomesh_t *me
 
 	word hProgram = 0;
 
-	if( !( hProgram = ChooseStudioProgram( phdr, mat, lightpass )))
+	if( !( hProgram = ChooseStudioProgram( phdr, mat, lightpass, mesh->hdrVao != 0 )))
 		return; // failed to build shader, don't draw this surface
 	glsl_program_t *shader = &glsl_programs[hProgram];
 
@@ -2650,7 +2658,8 @@ void CStudioModelRenderer :: DrawViewModel( void )
 
 void CStudioModelRenderer :: DrawMeshFromBuffer( const vbomesh_t *mesh )
 {
-	pglBindVertexArray( mesh->vao );
+	const bool hdrVertex = RI->currentshader && FBitSet(RI->currentshader->status, SHADER_HDR_VERTEX_LIGHTING);
+	pglBindVertexArray(hdrVertex && mesh->hdrVao ? mesh->hdrVao : mesh->vao);
 
 	if( GL_Support( R_DRAW_RANGEELEMENTS_EXT ))
 		pglDrawRangeElements( GL_TRIANGLES, 0, mesh->numVerts - 1, mesh->numElems, GL_UNSIGNED_INT, 0 );
@@ -2793,7 +2802,7 @@ void CStudioModelRenderer :: RenderDynLightList( bool solid )
 	RI->currentlight = NULL;
 }
 
-word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lightmode, bool bone_weighting, int numbones )
+word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lightmode, bool bone_weighting, int numbones, bool hdrVertexStream )
 {
 	char glname[64];
 	char options[MAX_OPTIONS_LENGTH];
@@ -2801,8 +2810,18 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 	bool using_screenrect = false;
 	bool using_cubemaps = false;
 	bool has_normalmap = false;
+	// Material precompilation has no vertex-light instance. Only a real mesh
+	// with an HDR stream can select this variant and inspect its cache.
+	const bool hdrVertex = hdrVertexStream && lightmode == LIGHTSTATIC_VERTEX && CVAR_TO_BOOL(gl_hdr)
+		&& FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY)
+		&& m_pModelInstance->m_VlCache && m_pModelInstance->m_VlCache->hdrVertexLighting;
+	const bool directionalLighting = FBitSet(world->features, WORLD_HAS_DELUXEMAP)
+		|| hdrVertex
+		|| (world->hdrProbes && CVAR_TO_BOOL(gl_hdr)
+			&& !FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY));
 
-	if( mat->forwardScene.IsValid() && mat->lastRenderMode == RI->currententity->curstate.rendermode )
+	if( mat->forwardScene.IsValid() && mat->lastRenderMode == RI->currententity->curstate.rendermode
+		&& (FBitSet(mat->forwardScene.GetShader()->status, SHADER_HDR_VERTEX_LIGHTING) != 0) == hdrVertex )
 		return mat->forwardScene.GetHandle(); // valid
 
 	bool flagAdditive = FBitSet(mat->flags, STUDIO_NF_ADDITIVE);
@@ -2815,6 +2834,8 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 
 	Q_strncpy( glname, "forward/scene_studio", sizeof( glname ));
 	memset( options, 0, sizeof( options ));
+	if (hdrVertex)
+		GL_AddShaderDirective(options, "HDR_VERTEX_LIGHTING");
 
 	if( numbones == 1 )
 		GL_AddShaderDirective( options, "MAXSTUDIOBONES 1" );
@@ -2876,8 +2897,8 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 				GL_AddShaderDirective( options, "LIGHTVEC_DEBUG" );
 		}
 
-		// deluxemap required
-		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_bump ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && FBitSet( mat->flags, STUDIO_NF_NORMALMAP )))
+		// HDR SH supplies directional lighting even without a deluxe-map lump.
+		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_bump ) && directionalLighting && FBitSet( mat->flags, STUDIO_NF_NORMALMAP )))
 		{
 			has_normalmap = true;
 			GL_AddShaderDirective( options, "HAS_NORMALMAP" );
@@ -2898,7 +2919,7 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 		}
 
 		// deluxemap required
-		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_specular ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && FBitSet( mat->flags, STUDIO_NF_GLOSSMAP )))
+		if( !RP_CUBEPASS() && ( CVAR_TO_BOOL( cv_specular ) && directionalLighting && FBitSet( mat->flags, STUDIO_NF_GLOSSMAP )))
 			GL_AddShaderDirective( options, "HAS_GLOSSMAP" );
 
 		if( FBitSet( mat->flags, STUDIO_NF_LUMA ))
@@ -2965,6 +2986,8 @@ word CStudioModelRenderer :: ShaderSceneForward( mstudiomaterial_t *mat, int lig
 
 	if( using_cubemaps )
 		GL_AddShaderFeature( shaderNum, SHADER_USE_CUBEMAPS );
+	if (hdrVertex)
+		GL_AddShaderFeature(shaderNum, SHADER_HDR_VERTEX_LIGHTING);
 
 	// done
 	mat->lastRenderMode = RI->currententity->curstate.rendermode;
@@ -3556,6 +3579,12 @@ void CStudioModelRenderer :: DrawSingleMesh( CSolidEntry *entry, bool force, boo
 			break;
 		case UT_AMBIENTCUBE:
 			u->SetValue( &light->ambient[0][0], 6 );
+			break;
+		case UT_HDRPROBESH:
+			u->SetValue(&light->hdrProbeSH[0][0], 9);
+			break;
+		case UT_HDRPROBEENABLED:
+			u->SetValue(light->hasHdrProbes ? 1 : 0);
 			break;
 		case UT_LERPFACTOR:
 			u->SetValue( inst->lerpFactor );

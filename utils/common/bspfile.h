@@ -42,6 +42,7 @@ BRUSH MODELS
 */
 #include "../../common/bspfile.h"
 #include <stdint.h>
+#include <vector>
 
 // header
 #define Q1BSP_VERSION		29	// quake1 regular version (beta is 28)
@@ -100,6 +101,10 @@ extern byte		g_dvisdata[MAX_MAP_VISIBILITY];
 
 extern int		g_lightdatasize;
 extern byte		*g_dlightdata;
+
+extern std::vector<uint8_t> g_primextdata;
+// Replace all versions of a known chunk; null data removes it.
+void SetPrimeXTChunk(uint32_t type, uint32_t version, const uint8_t *data, size_t size);
 
 extern int		g_deluxdatasize;
 extern byte		*g_ddeluxdata;

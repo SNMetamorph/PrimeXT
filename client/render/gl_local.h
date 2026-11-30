@@ -149,6 +149,10 @@ inline RefParams operator|(RefParams a, RefParams b)
 #define CLEARVISBIT( vis, b )( void )	((b) >= 0 ? (byte)((vis)[(b) >> 3] &= ~(1 << ((b) & 7))) : (byte)false )
 
 #define TF_LIGHTMAP		(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_HAS_ALPHA)
+#define TF_HDR_LIGHTMAP	(TF_NOMIPMAP|TF_ATLAS_PAGE|TF_ARB_FLOAT|TF_ARB_16BIT)
+// RGBA32F is color-renderable in core GL; unscaled lighting can exceed FP16.
+// Lightmaps are sampled textures and deliberately keep their RGB16F storage.
+#define TF_HDR_RENDER_TARGET (TF_ARB_FLOAT|TF_FORCE_COLOR|TF_HAS_ALPHA)
 #define TF_DELUXMAP		(TF_NOMIPMAP|TF_NORMALMAP|TF_ATLAS_PAGE)
 #define TF_IMAGE		(TF_NOMIPMAP|TF_CLAMP)
 #define TF_SCREEN		(TF_NOMIPMAP|TF_CLAMP)
@@ -296,6 +300,8 @@ typedef struct
 	int		ambientlight;	// clip at 128
 	int		shadelight;	// clip at 192 - ambientlight
 	Vector		ambient[6];	// cubemap 1x1 (single pixel per side)
+	Vector		hdrProbeSH[9]; // world-space incoming radiance, signed SH9 RGB
+	bool		hasHdrProbes;
 	bool		nointerp;		// flickering light force nointerp
 } mstudiolight_t;
 
@@ -544,6 +550,7 @@ typedef struct
 	gl_drawbuffer_t *screen_hdr_fbo;
 	gl_drawbuffer_t *screen_multisample_fbo;
 	uint32_t		*screen_hdr_fbo_mip;
+	int			screen_hdr_fbo_mip_count;
 	TextureHandle	screen_hdr_fbo_texture_color;
 	TextureHandle	screen_hdr_fbo_texture_depth;
 	TextureHandle	screen_multisample_fbo_texture_color;
@@ -822,6 +829,7 @@ void GL_FreeDrawbuffer(gl_drawbuffer_t *fbo);
 void R_UpdateSurfaceParams( msurface_t *surf );
 void R_UpdateSurfaceParams( struct mstudiosurface_t *surf );
 void GL_BeginBuildingLightmaps( void );
+bool GL_UpdateLightmapMode();
 void GL_AllocLightmapForFace( msurface_t *surf );
 bool GL_AllocLightmapForFace( struct mstudiosurface_t *surf );
 void GL_EndBuildingLightmaps( bool lightmap, bool deluxmap );
@@ -839,6 +847,21 @@ void R_SetupLightParams( CDynLight *pl, const Vector &origin, const Vector &angl
 void R_FindWorldLights( const Vector &origin, const Vector &mins, const Vector &maxs, byte lights[MAXDYNLIGHTS], bool skipZ = false );
 void R_LightForStudio( const Vector &point, mstudiolight_t *light, bool ambient );
 void R_PointAmbientFromLeaf( const Vector &point, mstudiolight_t *light );
+namespace HdrProbes
+{
+	struct Query;
+}
+
+bool R_SampleHdrProbes(const Vector &point, Vector coefficients[9], HdrProbes::Query **cache = nullptr);
+void R_FreeHdrProbeQuery(HdrProbes::Query *&query);
+void R_FreeHdrProbes();
+namespace HdrVertexLighting
+{
+	struct Model;
+}
+const HdrVertexLighting::Model *R_HdrVertexModel(const dmodelvertlight_t *legacy);
+void R_FreeHdrVertexLighting();
+void R_DrawHdrProbes();
 void R_LightForSky( const Vector &point, mstudiolight_t *light );
 void R_LightVec( const Vector &point, mstudiolight_t *light, bool ambient );
 Vector R_LightsForPoint( const Vector &point, float radius );
@@ -875,6 +898,7 @@ void R_Clear( int bitMask, bool skyPortalRendered = false );
 //
 void R_NewMap( void );
 void R_VidInit( void );
+void GL_UpdateHdrRendering();
 void CL_InitMaterials( void );
 matdesc_t *CL_FindMaterial( const char *name );
 void R_LoadLandscapes( const char *filename );

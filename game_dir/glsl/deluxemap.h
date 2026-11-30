@@ -33,7 +33,7 @@ void ApplyLightStyle( const vec3 lminfo, const vec3 N, const vec3 V, const vec4 
 	
 #if defined( HAS_DELUXEMAP )
 	vec3 deluxmap = deluxemap2D( u_DeluxeMap, lminfo.xy );
-	vec3 L = normalize( deluxmap );
+	vec3 L = SafeNormalize(deluxmap, vec3(0.0, 0.0, 1.0));
 
 	// ideally, this should be done in pxrad, but it's not and we should do it here :)
 	float flatLightFactor = max(dot(L, vec3(0.0, 0.0, 1.0)), 0.025);
@@ -49,7 +49,7 @@ void ApplyLightStyle( const vec3 lminfo, const vec3 N, const vec3 V, const vec4 
 
 #else // !HAS_DELUXEMAP
 	// fallback for old maps without deluxedata
-	lighting.diffuse += lightmap; 
+	lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, lightmap, mat);
 	return;
 #endif // HAS_DELUXEMAP
 }

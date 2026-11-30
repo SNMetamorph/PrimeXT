@@ -57,9 +57,7 @@ centroid varying mat3	var_MatrixTBN;
 void main( void )
 {
 	MaterialData mat;
-	LightingData lighting;
-	lighting.diffuse = vec3(0.0);
-	lighting.specular = vec3(0.0);
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 	
 #if defined( ALPHA_TEST )
 	if( colormap2D( u_ColorMap, var_TexDiffuse.zw ).a <= BMODEL_ALPHA_THRESHOLD )
@@ -130,14 +128,19 @@ void main( void )
 	ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE0 ) || defined( APPLY_STYLE1 ) || defined( APPLY_STYLE2 ) || defined( APPLY_STYLE3 )
-	// convert values back to normal range and clamp it (should be only for LDR-lightmaps)
+	// Decals use the same radiance range as the underlying BSP surface.
+#if defined( HDR_LIGHTMAP )
+	lighting.diffuse *= LIGHTMAP_SHIFT;
+	lighting.specular *= LIGHTMAP_SHIFT;
+#else
 	lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
 	lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
+#endif
 #endif
 
 #if !defined( APPLY_COLORBLEND )
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse; // apply diffuse lighting
 #endif

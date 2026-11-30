@@ -839,6 +839,8 @@ static word Mod_ShaderSceneForward( msurface_t *s )
 	else
 	{
 		// process lightstyles
+		if (R_HdrLightmapSamples(s))
+			GL_AddShaderDirective(options, "HDR_LIGHTMAP");
 		for( int i = 0; i < MAXLIGHTMAPS && s->styles[i] != LS_NONE; i++ )
 		{
 			if (!R_UseSkyLightstyle(s->styles[i]))
@@ -2077,6 +2079,8 @@ static void Mod_LoadWorld( model_t *mod, const byte *buf )
 			Mod_LoadVertexLighting( buf, &extrahdr->lumps[LUMP_VERTEX_LIGHT] );
 			Mod_LoadSurfaceLighting( buf, &extrahdr->lumps[LUMP_SURFACE_LIGHT] );
 			Mod_LoadVisLightData( buf, &extrahdr->lumps[LUMP_VISLIGHTDATA] );
+			if (extrahdr->lumps[LUMP_EXTDATA_PRIMEXT].filelen)
+				Mod_LoadHdrLightmaps(mod);
 		}
 		else if( extrahdr->version == EXTRA_VERSION_OLD )
 		{
@@ -2154,6 +2158,14 @@ static void Mod_LoadWorld( model_t *mod, const byte *buf )
 
 static void Mod_FreeWorld( model_t *mod )
 {
+	if (world->hdrLightSamples) Mem_Free(world->hdrLightSamples);
+	R_FreeHdrProbes();
+	R_FreeHdrVertexLighting();
+	if (world->hdrFirstSample) Mem_Free(world->hdrFirstSample);
+	world->hdrLightSamples = nullptr;
+	world->hdrFirstSample = nullptr;
+	world->hdrLightmaps = false;
+	world->hdrLightmapScale = 1.0f;
 	Mod_FreeCubemaps();
 
 	// destroy VBO & VAO
@@ -2797,6 +2809,9 @@ void R_SetSurfaceUniforms( word hProgram, msurface_t *surface, bool force )
 			break;
 		case UT_LIGHTGAMMA:
 			u->SetValue(tr.light_gamma);
+			break;
+		case UT_HDRLIGHTMAPSCALE:
+			u->SetValue(world->hdrLightmapScale);
 			break;
 		case UT_LIGHTDIR:
 			if( pl )

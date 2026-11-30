@@ -20,11 +20,12 @@ GNU General Public License for more details.
 #include "skinning.h"
 #include "indirect.h"
 #include "tnbasis.h"
+#include "hdr_vertexlight.h"
 
 attribute vec3	attr_Position;
 attribute vec2	attr_TexCoord0;
 
-#if defined (VERTEX_LIGHTING)
+#if defined( VERTEX_LIGHTING ) && !defined( HDR_VERTEX_LIGHTING )
 attribute vec4	attr_LightColor;
 attribute vec4	attr_LightVecs;
 #endif
@@ -71,7 +72,7 @@ varying vec3	var_TexLight3;
 varying vec3	var_WorldNormal;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 varying mat3	var_MatrixTBN;
 #endif
 
@@ -104,7 +105,9 @@ void main( void )
 
 // compute studio lighting
 #if !defined( LIGHTING_FULLBRIGHT )
-#if defined( SURFACE_LIGHTING ) 
+#if defined( HDR_VERTEX_LIGHTING )
+	SetHdrVertexLighting(srcN);
+#elif defined( SURFACE_LIGHTING )
 	// lightmap lighting
 #if defined( APPLY_STYLE0 )
 	var_TexLight0.xy = attr_TexCoord1.xy;
@@ -200,7 +203,7 @@ void main( void )
 	var_WorldNormal = srcN;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( APPLY_PBS ) || defined( REFLECTION_CUBEMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 	var_MatrixTBN = tbn;
 #endif
 }

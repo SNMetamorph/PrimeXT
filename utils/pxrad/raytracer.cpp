@@ -559,6 +559,7 @@ void CWorldRayTrace :: TraceRay( vec_t p1f, vec_t p2f, const vec3_t start, const
 						if( (DotProduct( direction, face->normal ) < 0.0f)||FBitSet( face->texture->flags, STUDIO_NF_TWOSIDE ) )
 						{
 							trace->surface = STUDIO_SURFACE_HIT;
+							trace->studioRadianceScale = FBitSet(face->texture->flags, STUDIO_NF_TWOSIDE) ? 1.0f : 0.3183098862f;
 							for( int style = 0; style < MAXLIGHTMAPS; style++ )
 							{
 								trace->styles[style] = mesh->styles[style];
@@ -909,6 +910,7 @@ void CWorldRayTraceBVH :: TraceRay( const vec3_t start, const vec3_t stop, trace
 					if( (DotProduct( ray_dir, face->normal ) < 0.0f )||FBitSet( face->texture->flags, STUDIO_NF_TWOSIDE ) )
 					{
 						trace->surface = STUDIO_SURFACE_HIT;
+						trace->studioRadianceScale = FBitSet(face->texture->flags, STUDIO_NF_TWOSIDE) ? 1.0f : 0.3183098862f;
 						for( int style = 0; style < MAXLIGHTMAPS; style++ )
 						{
 							trace->styles[style] = mesh->styles[style];

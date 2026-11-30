@@ -29,6 +29,25 @@ GNU General Public License for more details.
 #define UnpackVector( c )	fract(( c ) * vec3( 1.0, 256.0, 65536.0 ))
 #define UnpackNormal( c )	((fract(( c ) * vec3( 1.0, 256.0, 65536.0 )) * 2.0) - 1.0)
 
+bool IsFinite(float value)
+{
+	return !isnan(value) && !isinf(value);
+}
+
+vec3 SafeNormalize(vec3 value, vec3 fallback)
+{
+	if (any(isnan(value)) || any(isinf(value)))
+		return fallback;
+	float scale = max(abs(value.x), max(abs(value.y), abs(value.z)));
+	if (!(scale > 0.0))
+		return fallback;
+	// Avoid a denormal reciprocal for very large finite input on FTZ GPUs.
+	if (scale > 1.0)
+		scale *= 0.0625;
+	vec3 scaled = value / scale; // avoid overflow in dot(value, value)
+	return scaled * inversesqrt(dot(scaled, scaled));
+}
+
 // remap a value in the range [A,B] to [C,D].
 float RemapVal( float val, float A, float B, float C, float D )
 {

@@ -24,6 +24,8 @@ struct vbomesh_t
 		vbo(0), 
 		vao(0), 
 		ibo(0),
+		hdrVbo(0),
+		hdrVao(0),
 		parentbone(0),
 		uniqueID(0),
 		cacheSize(0) {};
@@ -35,6 +37,7 @@ struct vbomesh_t
 	int		lightmapnum;				// each mesh should use only once atlas page!
 
 	unsigned int	vbo, vao, ibo;		// buffer objects
+	unsigned int hdrVbo, hdrVao; // optional FP32 vertex-light stream, legacy VAO unchanged
 	std::unordered_map<int32_t, CBoundingBox> boneBounds; // right transform to get screencopy
 	int		parentbone;					// parent bone to transform AABB
 	unsigned short	uniqueID;			// to reject decal drawing
@@ -81,12 +84,13 @@ struct mbodypart_t
 
 struct mstudiocache_t
 {
-	mstudiocache_t() : update_light(false) {};
+	mstudiocache_t() : update_light(false), hdrVertexLighting(false) {};
 
 	std::vector<mstudiosurface_t> surfaces;
 	std::vector<mbodypart_t> bodyparts;
 	std::vector<msubmodel_t> submodels;
 	bool update_light;		// gamma or brightness was changed so we need to reload lightmaps
+	bool hdrVertexLighting;
 };
 
 struct mposetobone_t

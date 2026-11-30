@@ -20,6 +20,7 @@ GNU General Public License for more details.
 #include <mathlib.h>
 #include <stringlib.h>
 #include "gl_shader.h"
+#include "gl_vertexlight_hdr.h"
 #include "virtualfs.h"
 #include "gl_world.h"
 #include "gl_decals.h"
@@ -275,6 +276,8 @@ static uniformTable_t glsl_uniformTable[] =
 { "u_LightViewProjMatrix",	UT_LIGHTVIEWPROJMATRIX,	0 },
 { "u_AmbientFactor",	UT_AMBIENTFACTOR,		UFL_GLOBAL_PARM },
 { "u_AmbientCube",		UT_AMBIENTCUBE,		0 },
+{ "u_HdrProbeSH",		UT_HDRPROBESH,		0 },
+{ "u_HdrProbeEnabled",	UT_HDRPROBEENABLED,	0 },
 { "u_SunRefract",		UT_SUNREFRACT,		UFL_GLOBAL_PARM },
 { "u_LerpFactor",		UT_LERPFACTOR,		0 },
 { "u_RefractScale",		UT_REFRACTSCALE,		0 },
@@ -307,6 +310,7 @@ static uniformTable_t glsl_uniformTable[] =
 { "u_FilmGrainScale",	UT_FILMGRAINSCALE,		0 },
 { "u_AccentColor",		UT_ACCENTCOLOR,		0 },
 { "u_LightGamma",		UT_LIGHTGAMMA,		UFL_GLOBAL_PARM },
+{ "u_HdrLightmapScale",	UT_HDRLIGHTMAPSCALE,	UFL_GLOBAL_PARM },
 { "u_LightScale",		UT_LIGHTSCALE,		UFL_GLOBAL_PARM },
 { "u_LightThreshold",	UT_LIGHTTHRESHOLD,		UFL_GLOBAL_PARM },
 { "u_NumVisibleModels",	UT_NUMVISIBLEMODELS,	UFL_GLOBAL_PARM },
@@ -1166,6 +1170,11 @@ static void GL_SetDefaultVertexAttribs( glsl_program_t *shader )
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_VECS, "attr_LightVecs" );
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_NUMS0, "attr_LightNums0" );
 	pglBindAttribLocationARB( shader->handle, ATTR_INDEX_LIGHT_NUMS1, "attr_LightNums1" );
+	for (unsigned style = 0; style < 4; ++style)
+	{
+		pglBindAttribLocationARB(shader->handle, HdrVertexAttributes::Light[style], va("attr_HdrVertexLight%u",style));
+		pglBindAttribLocationARB(shader->handle, HdrVertexAttributes::Direction[style], va("attr_HdrVertexDirection%u",style));
+	}
 }
 
 static void GL_ParseProgramVertexAttribs( glsl_program_t *shader )

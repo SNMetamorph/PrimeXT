@@ -279,9 +279,8 @@ static bool Mod_AllocateCubemap(mcubemap_t *cubemap)
 
 		if (CVAR_TO_BOOL(gl_hdr))
 		{
-			// set FP16 format for cubemaps (it's important for PBR and reflections)
-			SetBits(flags, TF_ARB_16BIT);
-			SetBits(flags, TF_ARB_FLOAT);
+			// Captured scene radiance is unscaled and may exceed binary16.
+			SetBits(flags, TF_HDR_RENDER_TARGET);
 		}
 
 		cubemap->texture = CREATE_TEXTURE(cubemap->name, cubemap->size, cubemap->size, NULL, flags);
@@ -476,16 +475,14 @@ static void GL_CreateCubemapSpecularIBL(mcubemap_t *cubemap)
 			SetBits(flags, TF_CLAMP); // default method
 		}
 
-		// set FP16 format for cubemaps (it's important for PBR and reflections)
-		SetBits(flags, TF_ARB_16BIT);
-		SetBits(flags, TF_ARB_FLOAT);
+		SetBits(flags, TF_HDR_RENDER_TARGET);
 		cubemap->textureSpecularIBL = CREATE_TEXTURE(va("%s_ibl_specular", cubemap->name), resolution, resolution, NULL, flags);
 	}
 
 	// allocate GPU memory for texture, enable trilinear filtering and generate mip-maps
 	pglBindTexture(GL_TEXTURE_CUBE_MAP_ARB, cubemap->textureSpecularIBL.GetGlHandle());
 	for (int i = 0; i < 6; ++i) {
-		pglTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X_ARB + i, 0, GL_RGB16F, resolution, resolution, 0, GL_RGB, GL_FLOAT, nullptr);
+		pglTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X_ARB + i, 0, GL_RGBA32F, resolution, resolution, 0, GL_RGBA, GL_FLOAT, nullptr);
 	}
 	pglTexParameteri(GL_TEXTURE_CUBE_MAP_ARB, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	pglTexParameteri(GL_TEXTURE_CUBE_MAP_ARB, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);

@@ -29,6 +29,38 @@ GNU General Public License for more details.
 #include "gl_shader.h"
 #include "gl_world.h"
 #include "vertex_fmt.h"
+#include "gl_vertexlight_hdr.h"
+
+void CStudioModelRenderer::CreateHdrVertexBuffer(vbomesh_t *mesh, const svert_t *vertices, unsigned type, unsigned attribs)
+{
+	std::vector<HdrVertexLighting::Vertex> stream(mesh->numVerts);
+	for (unsigned i = 0; i < mesh->numVerts; ++i)
+		stream[i] = vertices[i].hdrLight;
+	pglGenBuffersARB(1, &mesh->hdrVbo);
+	pglBindBufferARB(GL_ARRAY_BUFFER_ARB, mesh->hdrVbo);
+	const size_t bytes = stream.size() * sizeof(stream[0]);
+	pglBufferDataARB(GL_ARRAY_BUFFER_ARB, bytes, stream.data(), GL_STATIC_DRAW_ARB);
+	pglGenVertexArrays(1, &mesh->hdrVao);
+	pglBindVertexArray(mesh->hdrVao);
+	if (glConfig.version < ACTUAL_GL_VERSION)
+		m_pfnMeshLoaderGL21[type].BindBuffer(mesh, attribs);
+	else
+		m_pfnMeshLoaderGL30[type].BindBuffer(mesh, attribs);
+	BindIndexBuffer(mesh);
+	pglBindBufferARB(GL_ARRAY_BUFFER_ARB, mesh->hdrVbo);
+	for (unsigned style = 0; style < 4; ++style)
+	{
+		const size_t light = offsetof(HdrVertexLighting::Vertex, light) + style * 3 * sizeof(float);
+		const size_t direction = offsetof(HdrVertexLighting::Vertex, direction) + style * 3 * sizeof(float);
+		pglEnableVertexAttribArrayARB(HdrVertexAttributes::Light[style]);
+		pglVertexAttribPointerARB(HdrVertexAttributes::Light[style], 3, GL_FLOAT, GL_FALSE, sizeof(stream[0]), (void *)light);
+		pglEnableVertexAttribArrayARB(HdrVertexAttributes::Direction[style]);
+		pglVertexAttribPointerARB(HdrVertexAttributes::Direction[style], 3, GL_FLOAT, GL_FALSE, sizeof(stream[0]), (void *)direction);
+	}
+	pglBindVertexArray(0);
+	pglBindBufferARB(GL_ARRAY_BUFFER_ARB, 0);
+	mesh->cacheSize += unsigned(bytes);
+}
 
 mesh_loader_t CStudioModelRenderer :: m_pfnMeshLoaderGL21[MESHLOADER_COUNT] =
 {

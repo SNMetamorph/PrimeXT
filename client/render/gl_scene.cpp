@@ -41,6 +41,9 @@ void R_CheckChanges(void)
 	static bool	fog_enabled_old;
 	bool		settings_changed = false;
 
+	if (GL_UpdateLightmapMode())
+		settings_changed = true;
+
 	if (FBitSet(r_showlightmaps->flags, FCVAR_CHANGED))
 	{
 		float lightmap = bound(0.0f, r_showlightmaps->value, MAX_LIGHTMAPS);

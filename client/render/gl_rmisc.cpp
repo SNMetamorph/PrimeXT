@@ -750,35 +750,45 @@ static void GL_DestroyScreenFBOTextures()
 
 void GL_InitMultisampleScreenFBO()
 {
-	int texColorFlags = TF_NOMIPMAP | TF_HAS_ALPHA | TF_ARB_16BIT | TF_ARB_FLOAT | TF_MULTISAMPLE;
-	int texDepthFlags = TF_RT_DEPTH | TF_MULTISAMPLE;
-	int texTarget = GL_TEXTURE_2D_MULTISAMPLE;
-
-	GL_DestroyScreenFBOTextures();
-	for (int i = 0; !tr.screen_multisample_fbo_texture_color.Initialized() && !tr.screen_multisample_fbo_texture_depth.Initialized(); ++i)
-	{
-		if (i > 2) {
-			HOST_ERROR("GL_InitMultisampleScreenFBO: failed to create FBO textures\n");
-		}
-
-		GL_InitScreenFBOTextures(texColorFlags, texDepthFlags);
-		if (!tr.screen_multisample_fbo_texture_color.Initialized() || !tr.screen_multisample_fbo_texture_depth.Initialized())
-		{
-			texTarget = GL_TEXTURE_2D;
-			ClearBits(texColorFlags, TF_MULTISAMPLE);
-			ClearBits(texDepthFlags, TF_MULTISAMPLE);
-			ALERT(at_warning, "GL_InitMultisampleScreenFBO: failed to create multisample textures, MSAA not available\n");
-		}
-	}
-
 	if (!tr.screen_multisample_fbo)
 		tr.screen_multisample_fbo = GL_AllocDrawbuffer("*screen_multisample_fbo", glState.width, glState.height, 1);
 	else
 		GL_ResizeDrawbuffer(tr.screen_multisample_fbo, glState.width, glState.height, 1);
 
-	GL_AttachColorTextureToFBO(tr.screen_multisample_fbo, tr.screen_multisample_fbo_texture_color, 0);
-	GL_AttachDepthTextureToFBO(tr.screen_multisample_fbo, tr.screen_multisample_fbo_texture_depth);
-	GL_CheckFBOStatus(tr.screen_multisample_fbo);
+	int colorFlags = TF_NOMIPMAP | TF_HAS_ALPHA | TF_HDR_RENDER_TARGET;
+	int depthFlags = TF_RT_DEPTH;
+	const bool multisampling = CVAR_GET_FLOAT("gl_msaa") > 0.0f;
+	if (multisampling)
+	{
+		SetBits(colorFlags, TF_MULTISAMPLE);
+		SetBits(depthFlags, TF_MULTISAMPLE);
+	}
+
+	// FP32 may support fewer MSAA samples than FP16. Retry the entire pair,
+	// including incomplete FBOs, rather than keeping one successfully created
+	// attachment and accidentally skipping the old loop's retry condition.
+	GLenum status = GL_FRAMEBUFFER_UNSUPPORTED_EXT;
+	for (int attempt = 0; attempt < (multisampling ? 2 : 1); ++attempt)
+	{
+		GL_DestroyScreenFBOTextures();
+		GL_InitScreenFBOTextures(colorFlags, depthFlags);
+		if (tr.screen_multisample_fbo_texture_color.Initialized()
+			&& tr.screen_multisample_fbo_texture_depth.Initialized())
+		{
+			GL_AttachColorTextureToFBO(tr.screen_multisample_fbo, tr.screen_multisample_fbo_texture_color, 0);
+			GL_AttachDepthTextureToFBO(tr.screen_multisample_fbo, tr.screen_multisample_fbo_texture_depth);
+			status = pglCheckFramebufferStatus(GL_FRAMEBUFFER_EXT);
+			if (status == GL_FRAMEBUFFER_COMPLETE_EXT)
+				return;
+		}
+		if (multisampling && attempt == 0)
+		{
+			ClearBits(colorFlags, TF_MULTISAMPLE);
+			ClearBits(depthFlags, TF_MULTISAMPLE);
+			ALERT(at_warning, "FP32 multisample framebuffer unavailable; falling back to single-sample HDR\n");
+		}
+	}
+	HOST_ERROR("GL_InitMultisampleScreenFBO: failed to create FP32 framebuffer (status 0x%x)\n", status);
 }
 
 void GL_InitTempScreenFBO()
@@ -796,7 +806,7 @@ void GL_InitTempScreenFBO()
 	FREE_TEXTURE(tr.screen_hdr_fbo_texture_color);
 	FREE_TEXTURE(tr.screen_hdr_fbo_texture_depth);
 
-	tr.screen_hdr_fbo_texture_color = CREATE_TEXTURE("*screen_temp_fbo_texture_color", glState.width, glState.height, NULL, TF_HAS_ALPHA | TF_ARB_16BIT | TF_CLAMP | TF_ARB_FLOAT);
+	tr.screen_hdr_fbo_texture_color = CREATE_TEXTURE("*screen_temp_fbo_texture_color", glState.width, glState.height, NULL, TF_HAS_ALPHA | TF_CLAMP | TF_HDR_RENDER_TARGET);
 	tr.screen_hdr_fbo_texture_depth = CREATE_TEXTURE("*screen_temp_fbo_texture_depth", glState.width, glState.height, NULL, TF_RT_DEPTH | TF_CLAMP);
 
 	GL_Bind(GL_TEXTURE0, tr.screen_hdr_fbo_texture_color);
@@ -817,12 +827,13 @@ void GL_InitTempScreenFBO()
 
 	if (tr.screen_hdr_fbo_mip)
 	{
-		pglDeleteFramebuffers(fboCount, tr.screen_hdr_fbo_mip);
+		pglDeleteFramebuffers(tr.screen_hdr_fbo_mip_count, tr.screen_hdr_fbo_mip);
 		delete[] tr.screen_hdr_fbo_mip;
 		tr.screen_hdr_fbo_mip = nullptr;
 	}
 
 	tr.screen_hdr_fbo_mip = new uint32_t[fboCount];
+	tr.screen_hdr_fbo_mip_count = fboCount;
 	for (int i = 0; i < fboCount; i++)
 	{
 		pglGenFramebuffers(1, &tr.screen_hdr_fbo_mip[i]);
@@ -840,6 +851,22 @@ void GL_VidInitTempScreenFBO(void)
 
 	// unbind the framebuffer
 	GL_BindDrawbuffer(NULL);
+}
+
+void GL_UpdateHdrRendering()
+{
+	if (!g_fRenderInitialized || !CVAR_TO_BOOL(cv_renderer) || glState.width <= 0 || glState.height <= 0
+		|| !FBitSet(gl_hdr->flags, FCVAR_CHANGED))
+		return;
+
+	// gl_hdr is a saved setting, not a latched cvar. A map may have been loaded
+	// with HDR disabled, so its first HDR frame also needs screen-copy/FBO targets.
+	if (CVAR_TO_BOOL(gl_hdr))
+		GL_VidInitTempScreenFBO();
+	InitPostTextures();
+	GL_BindDrawbuffer(NULL);
+	ClearBits(gl_hdr->flags, FCVAR_CHANGED);
+	tr.params_changed = true;
 }
 
 /*
@@ -923,6 +950,7 @@ void R_VidInit( void )
 	if (CVAR_TO_BOOL(gl_hdr)) {
 		GL_VidInitTempScreenFBO();
 	}
+	ClearBits(gl_hdr->flags, FCVAR_CHANGED);
 }
 
 /*
