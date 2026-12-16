@@ -229,7 +229,7 @@ int StudioModel :: SetFrame( int frame )
 	return frame;
 }
 
-void StudioModel :: SetupTransform( bool bMirror )
+void StudioModel :: SetupTransform( void )
 {
 	Vector origin, angles;
 	float scale = 1.0f;
@@ -244,11 +244,6 @@ void StudioModel :: SetupTransform( bool bMirror )
 
 	// build the rotation matrix
 	m_protationmatrix = matrix3x4( origin, angles, scale );
-
-	if( bMirror )
-	{
-		m_protationmatrix.SetUp( -m_protationmatrix.GetUp() );
-	}
 
 	if( bUseWeaponOrigin && bUseWeaponLeftHand )
 	{
@@ -282,7 +277,7 @@ void StudioModel :: BlendSequence( Vector pos[], Vector4D q[], blend_sequence_t 
 	}
 }
 
-void StudioModel :: SetUpBones( bool bMirror )
+void StudioModel :: SetUpBones( void )
 {
 	int		i;
 
@@ -303,7 +298,7 @@ void StudioModel :: SetUpBones( bool bMirror )
 	m_ik.Init( &m_boneSetup, a1, p1, GetRealtimeTime(), m_iFramecounter );
 	pIK = NULL;
 
-	if( m_settings.enableIK && !bMirror )
+	if( m_settings.enableIK )
 	{
 		pIK = &m_ik;
 	}
@@ -448,6 +443,33 @@ void StudioModel :: SetUpBones( bool bMirror )
 	for( i = 0; i < m_pstudiohdr->numbones; i++ )
 	{
 		m_pworldtransform[i] = m_pbonetransform[i].ConcatTransforms( m_plocaltransform[i] );
+	}
+}
+
+void StudioModel :: UpdateBones( void )
+{
+	if( !m_pstudiohdr || m_pstudiohdr->numbodyparts == 0 )
+		return;
+
+	SetupTransform();
+	SetUpBones();
+	updateModel();
+}
+
+static void ReflectByGround( matrix3x4 &m )
+{
+	for( int i = 0; i < 4; i++ )
+		m[i][2] = -m[i][2];
+}
+
+void StudioModel :: ReflectBones( void )
+{
+	ReflectByGround( m_protationmatrix );
+
+	for( int i = 0; i < m_pstudiohdr->numbones; i++ )
+	{
+		ReflectByGround( m_pbonetransform[i] );
+		ReflectByGround( m_pworldtransform[i] );
 	}
 }
 
@@ -872,6 +894,9 @@ void StudioModel :: DrawModel( bool bMirror )
 	if( m_pstudiohdr->numbodyparts == 0 )
 		return;
 
+	if( bMirror )
+		ReflectBones();
+
 	bool isInEditMode = (g_ControlPanel->getTableIndex() == TAB_MODELEDITOR) ? true : false;
 	bool drawEyePos = m_settings.showAttachments;
 	bool drawAttachments = m_settings.showAttachments;
@@ -896,15 +921,6 @@ void StudioModel :: DrawModel( bool bMirror )
 				colorIndex = (phitbox->group % 8);
 			else colorIndex = (m_pedit->hitgroup % 8);
 		}
-	}
-
-	SetupTransform( bMirror );
-
-	SetUpBones( bMirror );
-
-	if( !bMirror ) 
-	{
-		updateModel();
 	}
 
 	SetupLighting( );
@@ -1202,6 +1218,9 @@ void StudioModel :: DrawModel( bool bMirror )
 			drawTransparentBox( bbmin, bbmax, m_pbonetransform[bone] );
 		}
 	}
+
+	if( bMirror )
+		ReflectBones();
 }
 
 /*

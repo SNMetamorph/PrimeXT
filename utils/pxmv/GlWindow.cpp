@@ -533,6 +533,9 @@ void GlWindow :: draw( void )
 
 	SetModelviewMatrix( m_modelview );
 
+	setupRenderMode();
+	m_studioModel.UpdateBones();
+
 	// setup stencil buffer
 	if( m_settings.useStencil && !bUseWeaponOrigin )
 	{
