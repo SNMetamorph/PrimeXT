@@ -143,6 +143,7 @@ public:
 	bool		PostLoadModel ( char *modelname );
 	bool		SaveModel ( char *modelname );
 	void		DrawModel( bool bMirror = false );
+	void		UpdateBones( void );
 	void		DrawModelUVMap();
 	void		ConvertTexCoords( void );
 	bool		AdvanceFrame( float dt );
@@ -261,11 +262,12 @@ private:
 	int		m_numeditfields = 0;
 	edit_field_t	*m_pedit = nullptr;
 
-	void 		SetupTransform( bool bMirror = false );
+	void 		SetupTransform( void );
 
 	void		BlendSequence( Vector pos[], Vector4D q[], blend_sequence_t *seqblend );
 	void		LoadLocalMatrix( int bone, mstudioboneinfo_t *boneinfo );
-	void		SetUpBones( bool bMirror = false );
+	void		SetUpBones( void );
+	void		ReflectBones( void );
 
 	void		DrawPoints( bool wireframe = false );
 	void		DrawUVMapPoints();
