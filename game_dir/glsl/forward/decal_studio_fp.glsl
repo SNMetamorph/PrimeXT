@@ -20,6 +20,8 @@ GNU General Public License for more details.
 #include "parallax.h"
 #include "material.h"
 #include "fog.h"
+#include "hdr_probes.h"
+#include "hdr_vertexlight.h"
 
 uniform sampler2D	u_DecalMap;
 uniform sampler2D	u_ColorMap;
@@ -45,11 +47,14 @@ varying vec3	var_LightDir;
 varying vec3	var_ViewDir;
 varying vec3	var_Normal;
 varying vec3	var_Position;
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+varying mat3 var_HdrProbeTBN;
+#endif
 
 void main( void )
 {
 	MaterialData mat;
-	LightingData lighting;
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 	vec2 vecTexCoord = var_TexDiffuse.xy;
 	vec3 V = normalize( var_ViewDir );
 	if( bool( gl_FrontFacing )) {
@@ -99,29 +104,47 @@ void main( void )
 #endif // HAS_GLOSSMAP
 
 #if !defined( LIGHTING_FULLBRIGHT )
-	lighting.specular = vec3( 0.0 );
-	lighting.diffuse = vec3( 0.0 );
 
 	vec3 L = normalize( var_LightDir );
 #if defined( LIGHTVEC_DEBUG )
 	lighting.diffuse = ( normalize( N + L ) + 1.0 ) * 0.5;
 #else // !LIGHTVEC_DEBUG
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+	mat3 tbn = mat3(normalize(var_HdrProbeTBN[0]), normalize(var_HdrProbeTBN[1]), normalize(var_HdrProbeTBN[2]));
+	vec3 worldNormal = normalize(tbn * N);
+#else
+	vec3 worldNormal = N;
+#endif
+#if defined( HDR_VERTEX_LIGHTING )
+	lighting = HdrVertexLighting(worldNormal, u_ViewOrigin - var_Position, albedo.rgb, mat);
+#else
+	if (u_HdrProbeEnabled != 0)
+	{
+		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, HdrProbeIrradiance(worldNormal), mat) * mat.ambientOcclusion;
+#if !defined( APPLY_PBS )
+		lighting.diffuse /= M_PI;
+#endif
+	}
+	else
+	{
 #if defined( HAS_NORMALMAP )
 #if defined( VERTEX_LIGHTING )
-	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-	lighting.diffuse += var_AmbientLight;
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #else
-	lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-	lighting.specular *= u_LightShade.y;
-	lighting.diffuse *= u_LightShade.y;
-	lighting.diffuse += var_AmbientLight;
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.specular *= u_LightShade.y;
+		lighting.diffuse *= u_LightShade.y;
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 #endif
 #else // !HAS_NORMALMAP
-	lighting.diffuse = var_AmbientLight + var_DiffuseLight;
+		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight + var_DiffuseLight, mat);
 #endif // HAS_NORMALMAP
+	}
+#endif // HDR_VERTEX_LIGHTING
 #endif // LIGHTVEC_DEBUG
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse; // apply diffuse/ambient lighting
 #endif

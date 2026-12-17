@@ -18,6 +18,7 @@ GNU General Public License for more details.
 #define GL_STUDIO_H
 
 #include "gl_local.h"
+#include "hdr_vertexlight.h"
 #include "pmtrace.h"
 #include "studio.h"
 #include "utllinkedlist.h"
@@ -104,7 +105,7 @@ typedef struct
 	float		stairoldz;
 } mstudiolerp_t;
 
-// source vertex data (106 bytes here)
+// Source vertex data; packed GPU layouts remain defined in vertex_fmt.h.
 typedef struct xvert_s
 {
 	Vector		vertex;			// position
@@ -118,6 +119,7 @@ typedef struct xvert_s
 	byte		weight[4];		// boneweights
 	float		light[MAXLIGHTMAPS];	// packed color
 	float		deluxe[MAXLIGHTMAPS];	// packed lightdir
+	HdrVertexLighting::Vertex hdrLight; // linear CPU data, also interpolated when clipping decals
 	byte		styles[MAXLIGHTMAPS];	// lightstyles
 	int32_t		m_MeshVertexIndex;		// index into the mesh's vertex list (decals only)
 } svert_t;
@@ -245,7 +247,7 @@ private:
 	void CacheSurfaceLight( cl_entity_t *ent );
 	void StudioFormatAttachment( Vector &point );
 
-	word ChooseStudioProgram( studiohdr_t *phdr, mstudiomaterial_t *mat, bool lightpass );
+	word ChooseStudioProgram( studiohdr_t *phdr, mstudiomaterial_t *mat, bool lightpass, bool hdrVertexStream );
 
 	void AddMeshToDrawList( studiohdr_t *phdr, vbomesh_t *mesh, bool lightpass );
 
@@ -253,7 +255,7 @@ private:
 
 	bool CheckBoneCache( float f );
 
-	word ShaderSceneForward( mstudiomaterial_t *mat, int lightmode, bool bone_weighting, int numbones );
+	word ShaderSceneForward( mstudiomaterial_t *mat, int lightmode, bool bone_weighting, int numbones, bool hdrVertexStream = false );
 	word ShaderLightForward( CDynLight *dl, mstudiomaterial_t *mat, bool bone_weighting, int numbones );
 	word ShaderSceneDepth( mstudiomaterial_t *mat, bool bone_weighting, int numbones );
 	word ShaderDecalForward( studiodecal_t *pDecal, bool has_vertexlight );
@@ -382,6 +384,7 @@ private:
 		mstudiolight_t		oldlight;
 		mstudiolight_t		newlight;
 		mstudiolight_t		light;		// cached light values
+		HdrProbes::Query *hdrProbeQuery;
 
 		float			lighttimecheck;
 		bool			light_update;
@@ -486,6 +489,7 @@ private:
 
 	void SetupSubmodelVerts( const mstudiomodel_t *pSubModel, const matrix3x4 bones[], void *dml, int lightmode );
 	void MeshCreateBuffer( vbomesh_t *pDst, const mstudiomesh_t *pSrc, const StudioMesh_t *pMeshInfo, int lightmode );
+	void CreateHdrVertexBuffer(vbomesh_t *mesh, const svert_t *vertices, unsigned type, unsigned attribs);
 	void AllocLightmapsForMesh( StudioMesh_t *pCurMesh, const dmodelfacelight_t *dfl );
 	bool CalcLightmapAxis( mstudiosurface_t *surf, const dfacelight_t *fl, const dmodelfacelight_t *dfl );
 	static void CreateBufferBaseGL21( vbomesh_t *pOut, svert_t *arrayxvert );

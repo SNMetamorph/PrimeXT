@@ -374,6 +374,8 @@ Allocate the screen texture and make copy
 int R_AllocateSubviewTexture(const CViewport &viewport, texFlags_t texFlags)
 {
 	int	i;
+	if (CVAR_TO_BOOL(gl_hdr))
+		texFlags = static_cast<texFlags_t>(texFlags | TF_HDR_RENDER_TARGET);
 
 	// first, search for available mirror texture
 	for ( i = 0; i < tr.num_subview_used; i++ )
@@ -390,6 +392,9 @@ int R_AllocateSubviewTexture(const CViewport &viewport, texFlags_t texFlags)
 		// screens don't want textures with 'clamp' modifier
 		if( FBitSet( texFlags, TF_CLAMP ) != FBitSet(tr.subviewTextures[i].texturenum.GetFlags(), TF_CLAMP))
 			continue;	// mismatch texture flags
+		const int precisionFlags = TF_ARB_FLOAT | TF_ARB_16BIT;
+		if ((texFlags & precisionFlags) != (tr.subviewTextures[i].texturenum.GetFlags() & precisionFlags))
+			continue; // do not reuse an LDR/FP16 capture for unscaled FP32 HDR
 
 		// found a valid spot
 		tr.subviewTextures[i].texframe = tr.realframecount; // now used
@@ -402,12 +407,6 @@ int R_AllocateSubviewTexture(const CViewport &viewport, texFlags_t texFlags)
 		{
 			ALERT( at_error, "R_AllocSubviewTexture: texture limit exceeded (per frame)!\n" );
 			return 0;	// disable
-		}
-
-		// use HDR textures for subviews too
-		bool hdr_rendering = CVAR_TO_BOOL(gl_hdr);
-		if (hdr_rendering) {
-			texFlags = static_cast<texFlags_t>(texFlags | TF_ARB_FLOAT | TF_ARB_16BIT);
 		}
 
 		// create new mirror texture

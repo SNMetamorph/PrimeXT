@@ -1018,6 +1018,7 @@ void ClipMoveToEntity( entity_t *ent, const vec3_t start, const vec3_t end, trac
 		if( clip.trace.surface == STUDIO_SURFACE_HIT )
 		{	
 			trace->surface = clip.trace.surface;
+			trace->studioRadianceScale = clip.trace.studioRadianceScale;
 			for( int i = 0; i < MAXLIGHTMAPS; i++ )
 			{
 				trace->styles[i] = clip.trace.styles[i];
@@ -1163,6 +1164,7 @@ void TestLine( int threadnum, const vec3_t start, const vec3_t stop, trace_t *tr
 	trace->contents = CONTENTS_EMPTY;
 	trace->fraction = 0.0f;
 	trace->surface = -1;
+	trace->studioRadianceScale = 0.3183098862f;
 
 	// trace world first
 	TestLine_r( (tnode_t *)g_entities->cache, 0, 0.0f, 1.0f, start, stop, trace );
@@ -1193,11 +1195,14 @@ void TestLine( int threadnum, const vec3_t start, const vec3_t stop, trace_t *tr
 
 		//studio gi
 		if( clip.trace.surface == STUDIO_SURFACE_HIT )
+		{
+			trace->studioRadianceScale = clip.trace.studioRadianceScale;
 			for( int i = 0; i < MAXLIGHTMAPS; i++ )
 			{
 				trace->styles[i] = clip.trace.styles[i];
 				VectorCopy( clip.trace.light[i], trace->light[i] );
 			}
+		}
 	}	
 }
 

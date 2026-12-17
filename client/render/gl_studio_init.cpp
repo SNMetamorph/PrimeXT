@@ -169,6 +169,8 @@ vbomesh_t::~vbomesh_t()
 	if( vao ) pglDeleteVertexArrays( 1, &vao );
 	if( vbo ) pglDeleteBuffersARB( 1, &vbo );
 	if( ibo ) pglDeleteBuffersARB( 1, &ibo );
+	if (hdrVao) pglDeleteVertexArrays(1, &hdrVao);
+	if (hdrVbo) pglDeleteBuffersARB(1, &hdrVbo);
 	tr.total_vbo_memory -= cacheSize;
 	cacheSize = 0;
 }
@@ -420,6 +422,7 @@ void CStudioModelRenderer :: DestroyInstance( word handle )
 	if( inst->m_pJiggleBones != NULL )
 		delete inst->m_pJiggleBones;
 	inst->m_pJiggleBones = NULL;
+	R_FreeHdrProbeQuery(inst->hdrProbeQuery);
 
 	m_ModelInstances.Remove( handle );
 }
@@ -467,12 +470,14 @@ void CStudioModelRenderer :: ClearInstanceData( bool create )
 		m_pModelInstance->m_DecalList.Purge();
 		m_pModelInstance->m_pJiggleBones = NULL;
 		m_pModelInstance->materials = NULL;
+		m_pModelInstance->hdrProbeQuery = nullptr;
 	}
 	else
 	{
 		if( m_pModelInstance->m_pJiggleBones != NULL )
 			delete m_pModelInstance->m_pJiggleBones;
 		m_pModelInstance->m_pJiggleBones = NULL;
+		R_FreeHdrProbeQuery(m_pModelInstance->hdrProbeQuery);
 		PurgeDecals( m_pModelInstance );
 	}
 
@@ -1232,6 +1237,7 @@ void CStudioModelRenderer :: SetupSubmodelVerts( const mstudiomodel_t *pSubModel
 	}
 
 	localverts.resize(pSubModel->numverts);
+	const HdrVertexLighting::Model *hdr = R_HdrVertexModel(dvl);
 
 	if( m_iTBNState == TBNSTATE_GENERATE || use_fan_sequence )
 	{
@@ -1350,8 +1356,11 @@ void CStudioModelRenderer :: SetupSubmodelVerts( const mstudiomodel_t *pSubModel
 					m_nNumTBNVerts++;
 				}
 
+				m_arrayxvert[m_nNumArrayVerts].hdrLight = {};
 				if( dvl != NULL && dvl->numverts > 0 )
 				{
+					if (hdr && size_t(m_nNumLightVerts) < hdr->vertices.size())
+						m_arrayxvert[m_nNumArrayVerts].hdrLight = hdr->vertices[m_nNumLightVerts];
 					dvertlight_t *vl = &dvl->verts[m_nNumLightVerts++];
 
 					// now setup light and deluxe vector
@@ -1729,6 +1738,8 @@ void CStudioModelRenderer :: MeshCreateBuffer( vbomesh_t *pOut, const mstudiomes
 	else m_pfnMeshLoaderGL30[type].BindBuffer( pOut, attribs );
 	BindIndexBuffer( pOut );
 	pglBindVertexArray( GL_FALSE );
+	if (has_vertexlight && m_pStudioCache->hdrVertexLighting)
+		CreateHdrVertexBuffer(pOut, &m_arrayxvert[pMeshInfo->firstvertex], type, attribs);
 
 	// update stats
 	tr.total_vbo_memory += pOut->cacheSize;
@@ -1882,6 +1893,7 @@ mstudiocache_t *CStudioModelRenderer :: CreateStudioCache( void *srclight, int l
 	// setup pointers
 	studiocache = new mstudiocache_t();
 	m_pStudioCache = studiocache;
+	studiocache->hdrVertexLighting = R_HdrVertexModel(dvl) != nullptr;
 
 	if( dfl != NULL && dfl->numfaces > 0 ) {
 		studiocache->surfaces.resize(dfl->numfaces);
@@ -2061,6 +2073,7 @@ void CStudioModelRenderer :: CreateStudioCacheVL( const char *modelname, int cac
 		{
 			ALERT( at_error, "%s failed to create vertex lighting: model verts %i != total verts %i\n",
 				modelname, dml->numverts, m_nNumLightVerts );
+			if (tr.vertex_light_cache[cacheID]) tr.vertex_light_cache[cacheID]->hdrVertexLighting = false;
 		}
 		m_nNumLightVerts = 0;
 	}

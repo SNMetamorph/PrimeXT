@@ -89,7 +89,7 @@ void main( void )
 	vec4 result = vec4( 0.0 );
 	vec2 vec_TexDiffuse = var_TexDiffuse;
 	MaterialData mat;
-	LightingData lighting;
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 
 #if defined( APPLY_TERRAIN )
 	vec4 mask0, mask1, mask2, mask3;
@@ -200,8 +200,6 @@ void main( void )
 
 	// lighting the world polys
 #if !defined( LIGHTING_FULLBRIGHT )
-	lighting.diffuse = vec3(0.0);
-	lighting.specular = vec3(0.0);
 #if defined( APPLY_STYLE0 )
 	ApplyLightStyle( var_TexLight0, N, V, albedo, mat, lighting );
 #endif
@@ -215,9 +213,14 @@ void main( void )
 	ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE0 ) || defined( APPLY_STYLE1 ) || defined( APPLY_STYLE2 ) || defined( APPLY_STYLE3 )
-	// convert values back to normal range and clamp it
+	// Keep the legacy lightstyle normalization, but preserve HDR radiance.
+#if defined( HDR_LIGHTMAP )
+	lighting.diffuse *= LIGHTMAP_SHIFT;
+	lighting.specular *= LIGHTMAP_SHIFT;
+#else
 	lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
 	lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
+#endif
 #endif
 
 #if defined( LIGHTVEC_DEBUG )
@@ -225,7 +228,7 @@ void main( void )
 #else
 	// apply diffuse & specular lighting
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse;
 #endif

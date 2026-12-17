@@ -618,6 +618,7 @@ int CStudioModelRenderer :: IntersectPlane( DecalClipState_t& state, int start, 
 		out->light[map] = PackColor( startCol * (1.0f - t) + endCol * t );
 		out->deluxe[map] = PackColor( startNrm * (1.0f - t) + endNrm * t );
 	}
+	out->hdrLight = HdrVertexLighting::Interpolate(startVert->hdrLight, endVert->hdrLight, t);
 
 	// Compute the clip flags baby...
 	state.m_ClipFlags[newVert] = ComputeClipFlags( Vector2D( out->stcoord ));
@@ -827,11 +828,17 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 	char glname[64];
 	char options[MAX_OPTIONS_LENGTH];
 
-	if( pDecal->forwardScene.IsValid( ))
+	const bool hdrVertex = vertex_lighting && CVAR_TO_BOOL(gl_hdr) && pDecal->mesh.hdrVao
+		&& FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY)
+		&& m_pModelInstance->m_VlCache && m_pModelInstance->m_VlCache->hdrVertexLighting;
+	if( pDecal->forwardScene.IsValid( )
+		&& (FBitSet(pDecal->forwardScene.GetShader()->status, SHADER_HDR_VERTEX_LIGHTING) != 0) == hdrVertex )
 		return pDecal->forwardScene.GetHandle();
 
 	Q_strncpy( glname, "forward/decal_studio", sizeof( glname ));
 	memset( options, 0, sizeof( options ));
+	if (hdrVertex)
+		GL_AddShaderDirective(options, "HDR_VERTEX_LIGHTING");
 
 	const DecalGroupEntry *texinfo = pDecal->texinfo;
 	vbomesh_t *pMesh = pDecal->modelmesh;
@@ -839,6 +846,10 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 	mstudiomaterial_t *mat = &RI->currentmodel->materials[pskinref[pMesh->skinref]];
 	bool hasNormalmap = texinfo->gl_normalmap_id != tr.normalmapTexture;
 	bool hasHeightmap = texinfo->gl_heightmap_id != tr.whiteTexture;
+	const bool directionalLighting = FBitSet(world->features, WORLD_HAS_DELUXEMAP)
+		|| hdrVertex
+		|| (world->hdrProbes && CVAR_TO_BOOL(gl_hdr)
+			&& !FBitSet(RI->currententity->curstate.iuser1, CF_STATIC_ENTITY));
 
 	if (tr.fogEnabled && !RP_CUBEPASS())
 		GL_AddShaderDirective( options, "APPLY_FOG_EXP" );
@@ -885,14 +896,14 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 		GL_AddShaderDirective( options, "COMPUTE_TBN" );
  
 	// deluxemap required
-	if( CVAR_TO_BOOL( cv_bump ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && hasNormalmap)
+	if( CVAR_TO_BOOL( cv_bump ) && directionalLighting && hasNormalmap)
 	{
 		GL_AddShaderDirective( options, "HAS_NORMALMAP" );
 		GL_EncodeNormal( options, mat->gl_normalmap_id );
 	}
 
 	// deluxemap required
-	if( CVAR_TO_BOOL( cv_specular ) && FBitSet( world->features, WORLD_HAS_DELUXEMAP ) && texinfo->gl_specular_id != tr.blackTexture )
+	if( CVAR_TO_BOOL( cv_specular ) && directionalLighting && texinfo->gl_specular_id != tr.blackTexture )
 		GL_AddShaderDirective( options, "HAS_GLOSSMAP" );
 
 	if( m_pStudioHeader->numbones == 1 )
@@ -906,6 +917,8 @@ word CStudioModelRenderer :: ShaderDecalForward( studiodecal_t *pDecal, bool ver
 
 	word shaderNum = GL_FindUberShader( glname, options );
 	if( !shaderNum ) return 0;
+	if (hdrVertex)
+		GL_AddShaderFeature(shaderNum, SHADER_HDR_VERTEX_LIGHTING);
 
 	// done
 	pDecal->forwardScene.SetShader( shaderNum );
@@ -990,8 +1003,6 @@ void CStudioModelRenderer :: DecalCreateBuffer( DecalBuildInfo_t& build, studiod
 	if( pDecal->texinfo->gl_normalmap_id != tr.normalmapTexture || pDecal->texinfo->gl_heightmap_id != tr.whiteTexture )
 		has_bumpmap = true;
 
-	ShaderDecalForward( pDecal, has_vertexlight );
-
 	vbomesh_t *pOut = &pDecal->mesh;
 
 	pOut->numVerts = build.m_Vertices.Count();
@@ -1017,6 +1028,9 @@ void CStudioModelRenderer :: DecalCreateBuffer( DecalBuildInfo_t& build, studiod
 	else m_pfnMeshLoaderGL30[type].BindBuffer( pOut, attribs );
 	BindIndexBuffer( pOut );
 	pglBindVertexArray( GL_FALSE );
+	if (has_vertexlight && pMesh->hdrVao)
+		CreateHdrVertexBuffer(pOut, build.m_Vertices.Base(), type, attribs);
+	ShaderDecalForward(pDecal, has_vertexlight);
 
 	// update stats
 	tr.total_vbo_memory += pOut->cacheSize;
@@ -1093,6 +1107,7 @@ void CStudioModelRenderer :: AddDecalToModel( DecalBuildInfo_t& buildInfo )
 		return; // empty mesh?
 
 	buildInfo.m_pVertexLight = NULL;
+	unsigned hdrFirstVertex = 0;
 
 	if( buildInfo.modelLight != NULL )
 	{
@@ -1106,11 +1121,15 @@ void CStudioModelRenderer :: AddDecalToModel( DecalBuildInfo_t& buildInfo )
 
 		// has vertexlighting for this submodel
 		if( i != MAXSTUDIOMODELS )
+		{
+			hdrFirstVertex = unsigned(buildInfo.modelLight->submodels[i].vertex_offset);
 			buildInfo.m_pVertexLight = &buildInfo.modelLight->verts[buildInfo.modelLight->submodels[i].vertex_offset];
+		}
 	}
 
 	m_nNumArrayVerts = m_nNumArrayElems = 0;
 	m_nNumLightVerts = 0;
+	const HdrVertexLighting::Model *hdr = R_HdrVertexModel(buildInfo.modelLight);
 
 	// if weights was missed their offsets just equal to 0
 	mstudioboneweight_t	*pvertweight = (mstudioboneweight_t *)((byte *)m_pStudioHeader + m_pSubModel->blendvertinfoindex);
@@ -1223,9 +1242,13 @@ void CStudioModelRenderer :: AddDecalToModel( DecalBuildInfo_t& buildInfo )
 					out->stcoord[3] = ptricmds[3] * t;
 				}
 
+				out->hdrLight = {};
 				// accumulate vertex lighting too
 				if( buildInfo.m_pVertexLight != NULL )
 				{
+					const unsigned hdrVertex = hdrFirstVertex + m_nNumLightVerts;
+					if (hdr && hdrVertex < hdr->vertices.size())
+						out->hdrLight = hdr->vertices[hdrVertex];
 					dvertlight_t *vl = &buildInfo.m_pVertexLight[m_nNumLightVerts++];
 
 					// now setup light and deluxe vector
@@ -1699,6 +1722,12 @@ void CStudioModelRenderer :: SetDecalUniforms( studiodecal_t *pDecal )
 			break;
 		case UT_AMBIENTCUBE:
 			u->SetValue( &light->ambient[0][0], 6 );
+			break;
+		case UT_HDRPROBESH:
+			u->SetValue(&light->hdrProbeSH[0][0], 9);
+			break;
+		case UT_HDRPROBEENABLED:
+			u->SetValue(light->hasHdrProbes ? 1 : 0);
 			break;
 		case UT_LERPFACTOR:
 			u->SetValue( inst->lerpFactor );

@@ -241,7 +241,7 @@ void main()
 
 #if !defined( LIQUID_SURFACE ) // disable diffuse lighting on liquid
 #if defined( APPLY_PBS )
-	result += (lighting.kD * albedo.rgb / M_PI) * lighting.diffuse;
+	result += (albedo.rgb / M_PI) * lighting.diffuse;
 #else
 	result += lighting.diffuse * albedo.rgb;
 #endif

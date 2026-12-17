@@ -24,6 +24,8 @@ GNU General Public License for more details.
 #include "parallax.h"
 #include "fog.h"
 #include "alpha2coverage.h"
+#include "hdr_probes.h"
+#include "hdr_vertexlight.h"
 
 uniform sampler2D	u_ColorMap;
 uniform sampler2D	u_NormalMap;
@@ -55,7 +57,7 @@ varying vec3	var_TexLight3;
 varying vec3	var_WorldNormal;
 #endif
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+#if defined( HAS_NORMALMAP ) || defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
 varying mat3	var_MatrixTBN;
 #endif
 
@@ -70,9 +72,9 @@ void main( void )
 	vec4 result = vec4( 0.0 );
 	vec4 albedo = vec4( 0.0 );
 	MaterialData mat;
-	LightingData lighting;
+	LightingData lighting = LightingData(vec3(0.0), vec3(0.0));
 
-#if defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION ) ||defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION ) ||defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
 	mat3 tbnBasis = mat3(normalize(var_MatrixTBN[0]), normalize(var_MatrixTBN[1]), normalize(var_MatrixTBN[2]));
 #endif
 
@@ -133,7 +135,6 @@ void main( void )
 	mat.specularIntensity = 1.0;
 #endif // HAS_GLOSSMAP
 
-#if defined( REFLECTION_CUBEMAP ) || defined( APPLY_PBS )
 #if defined( HAS_NORMALMAP )
 	// TBN generates only for models with normal maps (just optimization)
 	// because of that we can use TBN matrix only for this case
@@ -141,53 +142,76 @@ void main( void )
 #else
 	vec3 worldNormal = N;
 #endif
+#if defined( HDR_VERTEX_LIGHTING )
+	lighting = HdrVertexLighting(worldNormal, u_ViewOrigin - var_Position, albedo.rgb, mat);
+#if defined( APPLY_PBS )
+	vec3 hdrPrefiltered = CubemapSpecularIBLProbe(var_Position, u_ViewOrigin, worldNormal, mat.smoothness);
+	lighting.specular += ComputeSpecularIBL(N, V, albedo.rgb, hdrPrefiltered, mat) * mat.ambientOcclusion;
 #endif
+#else
+	if (u_HdrProbeEnabled != 0)
+	{
+		vec3 irradiance = HdrProbeIrradiance(worldNormal);
+		lighting.diffuse = ComputeIndirectDiffuse(N, V, albedo.rgb, irradiance, mat) * mat.ambientOcclusion;
+#if !defined( APPLY_PBS )
+		// The legacy final composition has no /pi; HDR irradiance does.
+		lighting.diffuse /= M_PI;
+#endif
+#if defined( APPLY_PBS )
+		vec3 prefilteredColor = CubemapSpecularIBLProbe(var_Position, u_ViewOrigin, worldNormal, mat.smoothness);
+		lighting.specular = ComputeSpecularIBL(N, V, albedo.rgb, prefilteredColor, mat) * mat.ambientOcclusion;
+#endif
+	}
+	else
+	{
 
 #if defined( SURFACE_LIGHTING ) // lightmap lighting
 #if defined( APPLY_STYLE0 )
-	ApplyLightStyle( var_TexLight0, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight0, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE1 )
-	ApplyLightStyle( var_TexLight1, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight1, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE2 )
-	ApplyLightStyle( var_TexLight2, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight2, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE3 )
-	ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
+		ApplyLightStyle( var_TexLight3, N, V, albedo, mat, lighting );
 #endif
 #if defined( APPLY_STYLE0 ) || defined( APPLY_STYLE1 ) || defined( APPLY_STYLE2 ) || defined( APPLY_STYLE3 )
-	// convert values back to normal range and clamp it (should be disabled when using HDR lightmaps)
-	lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
-	lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
+		// convert values back to normal range and clamp it (should be disabled when using HDR lightmaps)
+		lighting.diffuse = min(( lighting.diffuse * LIGHTMAP_SHIFT ), 1.0 );
+		lighting.specular = min(( lighting.specular * LIGHTMAP_SHIFT ), 1.0 );
 #endif
 #else // !SURFACE_LIGHTING
 #if defined( LIGHTING_FALLBACK ) || !defined( APPLY_PBS )
 #if defined( VERTEX_LIGHTING ) 
-// vertex lighting
-lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-lighting.diffuse += var_AmbientLight;
+		// vertex lighting
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #else 
-// virtual light source
-lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
-lighting.specular *= u_LightShade.y;
-lighting.diffuse *= u_LightShade.y;
-lighting.diffuse += var_AmbientLight;
+		// virtual light source
+		lighting = ComputeLighting( N, V, L, albedo.rgb, var_DiffuseLight, mat );
+		lighting.specular *= u_LightShade.y;
+		lighting.diffuse *= u_LightShade.y;
+		lighting.diffuse += ComputeIndirectDiffuse(N, V, albedo.rgb, var_AmbientLight, mat);
 ///
 #endif
 #else // !LIGHTING_FALLBACK
-// sampling specular IBL and light probes
-	vec3 prefilteredColor = CubemapSpecularIBLProbe( var_Position, u_ViewOrigin, worldNormal, mat.smoothness );
-	lighting.specular = ComputeSpecularIBL( N, V, albedo.rgb, prefilteredColor, mat ) * mat.ambientOcclusion;
-	lighting.diffuse = ComputeIndirectDiffuse( N, V, albedo.rgb, var_AmbientLight, mat ) * mat.ambientOcclusion;
+		// sampling specular IBL and light probes
+		vec3 prefilteredColor = CubemapSpecularIBLProbe( var_Position, u_ViewOrigin, worldNormal, mat.smoothness );
+		lighting.specular = ComputeSpecularIBL( N, V, albedo.rgb, prefilteredColor, mat ) * mat.ambientOcclusion;
+		lighting.diffuse = ComputeIndirectDiffuse( N, V, albedo.rgb, var_AmbientLight, mat ) * mat.ambientOcclusion;
 ///
 #endif
 
 #endif // SURFACE_LIGHTING
+	}
+#endif // HDR_VERTEX_LIGHTING
 
 #if defined( APPLY_PBS )
-	result.rgb = (lighting.kD * result.rgb / M_PI) * lighting.diffuse;
+	result.rgb = (result.rgb / M_PI) * lighting.diffuse;
 #else
 	result.rgb *= lighting.diffuse; // apply diffuse/ambient lighting
 #endif

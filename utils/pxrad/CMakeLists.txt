@@ -23,6 +23,7 @@ list(APPEND DIR_SOURCES
 	"${CMAKE_SOURCE_DIR}/public/crclib.cpp"
 	"alias.cpp"
 	"ambientcube.cpp"
+	"hdr_probes.cpp"
 	"dirtmap.cpp"
 	"facepos.cpp"
 	"lerp.cpp"

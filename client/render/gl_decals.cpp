@@ -364,6 +364,8 @@ static word R_ShaderDecalForward( brushdecal_t *decal )
 	material_t *mat = R_TextureAnimation( s )->material;
 
 	// process lightstyles
+	if (R_HdrLightmapSamples(s))
+		GL_AddShaderDirective(options, "HDR_LIGHTMAP");
 	for( int i = 0; i < MAXLIGHTMAPS && s->styles[i] != LS_NONE; i++ )
 	{
 		if (!R_UseSkyLightstyle(s->styles[i]))
@@ -1351,6 +1353,9 @@ void R_SetDecalUniforms( brushdecal_t *decal )
 			break;
 		case UT_LIGHTGAMMA:
 			u->SetValue( tr.light_gamma );
+			break;
+		case UT_HDRLIGHTMAPSCALE:
+			u->SetValue(world->hdrLightmapScale);
 			break;
 		case UT_LIGHTSTYLES:
 			for( map = 0; map < MAXLIGHTMAPS; map++ )

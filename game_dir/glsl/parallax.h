@@ -26,7 +26,7 @@ float ComputeLOD( const vec2 tc )
 	vec2 dx = dFdx( tc ); 
 	vec2 dy = dFdy( tc ); 
 	vec2 mag = (abs( dx ) + abs( dy )) * u_ReliefParams.xy; 
-	float lod = log2( max( mag.x, mag.y )); 
+	float lod = log2(max(max(mag.x, mag.y), 1.0));
 
 	return lod; 
 } 
@@ -72,7 +72,7 @@ vec2 ParallaxReliefMap( const in vec2 texCoord, const in vec3 viewVec )
 {
 	// 14 sample relief mapping: linear search and then binary search, 
 	float lod = ComputeLOD( texCoord );
-	vec2 scaleVector = vec2( 1.0 / u_ReliefParams.x, 1.0 / u_ReliefParams.y );
+	vec2 scaleVector = vec2(1.0) / max(u_ReliefParams.xy, vec2(1.0));
 	vec3 offsetVector = vec3( vec2(viewVec.x, -viewVec.y) * scaleVector * vec2( u_ReliefParams.z * 100.0 ), -1.0 );
 	vec3 offsetBest = vec3( texCoord, 1.0 );
 	offsetVector *= 0.1;
@@ -100,13 +100,15 @@ vec3 ParallaxOcclusionMap( const in vec2 texCoord, const in vec3 viewVec )
 	float step =  1.0 / PARALLAX_STEPS;
 	float bumpScale = 0.2 * u_ReliefParams.z;
 	float lod = ComputeLOD( texCoord );
+	if (!(viewVec.z > 0.0001) || bumpScale == 0.0)
+		return vec3(texCoord, 0.0);
 
 	vec2 delta = bumpScale * vec2(viewVec.x, -viewVec.y) / (viewVec.z * PARALLAX_STEPS);
-	float NB0 = GetDepthMapSample(u_HeightMap, texCoord);
+	float NB0 = GetDepthMapSampleLOD(u_HeightMap, texCoord, lod);
 	float height = 1.0 - step;
 	vec2 offset = texCoord + delta;
 	
-	float NB1 = GetDepthMapSample(u_HeightMap, offset);
+	float NB1 = GetDepthMapSampleLOD(u_HeightMap, offset, lod);
 
 	for( int i = 0; i < int( PARALLAX_STEPS ); i++ )
 	{
@@ -136,7 +138,8 @@ vec3 ParallaxOcclusionMap( const in vec2 texCoord, const in vec3 viewVec )
 			break;
 
 		float denom = delta1 - delta0;
-		t = (t0 * delta1 - t1 * delta0) / denom;
+		t = abs(denom) > 0.000001 ? (t0 * delta1 - t1 * delta0) / denom : (t0 + t1) * 0.5;
+		t = clamp(t, min(t0, t1), max(t0, t1));
 		offsetBest = -t * intersect.xy + intersect.zw;
 
 		float NB = GetDepthMapSampleLOD(u_HeightMap, offsetBest, lod);
@@ -163,7 +166,7 @@ float ParallaxSelfShadow( in vec3 N, in vec3 L, in vec2 texCoord )
 	float	steps, height;
 	float	NL = saturate( dot( N, L ));
    
-	if( NL <= 0.0 ) return 1.0;
+	if( NL <= 0.0 || abs(L.z) <= 0.0001 ) return 1.0;
 	float lod = ComputeLOD( texCoord );
 	if( lod > 8.0 ) return 1.0;
 

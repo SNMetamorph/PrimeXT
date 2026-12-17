@@ -730,6 +730,8 @@ BeginBSPFile
 */
 void BeginBSPFile (void)
 {
+	// Extension payloads may reference the old face/leaf numbering.
+	g_primextdata.clear();
 	// these values may actually be initialized
 	// if the file existed when loaded, so clear them explicitly
 	g_nummodels = 0;

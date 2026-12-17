@@ -23,14 +23,14 @@ uniform float 		u_TimeDelta;
 varying vec2		var_TexCoord;
 
 // Source: http://www.frostbite.com/wp-content/uploads/2014/11/course_notes_moving_frostbite_to_pbr.pdf
-float ComputeEV100FromAvgLuminance(float avgLum) 
+float ComputeEV100FromLogLuminance(float logLum)
 {
     // We later use the middle gray at 12.7% in order to have
     // a middle gray at 18% with a sqrt (2) room for specular highlights
     // But here we deal with the spot meter measuring the middle gray
     // which is fixed at 12.5 for matching standard camera
     // constructor settings (i.e. calibration constant K = 12.5)
-    return log2(avgLum * 100.0 / 12.5);
+	return logLum + log2(100.0 / 12.5);
 }
 
 float ConvertEV100ToExposure(float ev100) 
@@ -40,13 +40,12 @@ float ConvertEV100ToExposure(float ev100)
     // = 78 / ( S * q ) * 2^ EV_100
     // = 78 / (100 * 0.65) * 2^ EV_100
     // = 1.2 * 2^ EV
-    float max_luminance = 1.2 * pow(2.0, ev100);
-    return 1.0 / (max_luminance);
+	return exp2(-ev100) / 1.2;
 }
 
 void main()
 {
-	const float exposureMin = 0.01;
+	const float exposureMin = 1e-10;
 	const float exposureMax = 1.0;
 	const float exposureScale = 1.0;
 	const float adaptRateToDark = 0.6;
@@ -55,8 +54,7 @@ void main()
 	float currentAdaptRate;
 	float avgLuminanceLog = textureLod(u_ScreenMap, vec2(0.5), u_MipLod).r;
 	float prevExposure = texture(u_NormalMap, vec2(0.5)).r;
-	float avgLuminance = avgLuminanceLog / (1.0 - avgLuminanceLog);
-	float ev100 = ComputeEV100FromAvgLuminance(avgLuminance);
+	float ev100 = ComputeEV100FromLogLuminance(avgLuminanceLog);
 	float currentExposure = clamp(ConvertEV100ToExposure(ev100) * exposureScale, exposureMin, exposureMax);
 
 	if (currentExposure > prevExposure)
@@ -64,7 +62,14 @@ void main()
 	else
 		currentAdaptRate = adaptRateToBright;
 
-	float t = clamp(u_TimeDelta * currentAdaptRate, 0.0, 1.0);
-	float exposure = mix(prevExposure, currentExposure, t);
+	// InitAutoExposure writes zero to mark history as unset. Seed the first
+	// metered frame from the scene instead of adapting from an arbitrary EV.
+	float previous = prevExposure == 0.0 ? currentExposure : prevExposure;
+	// Adapt in photographic stops, not linear exposure multipliers: even a
+	// small remainder of exposure 1 overwhelms a bright scene needing 1e-7.
+	// The exponential time weight makes the response independent of FPS.
+	float t = 1.0 - exp(-max(u_TimeDelta, 0.0) * currentAdaptRate);
+	float logExposure = mix(log2(previous), log2(currentExposure), t);
+	float exposure = t >= 1.0 ? currentExposure : exp2(logExposure);
 	gl_FragColor = vec4(exposure, 0.0, 0.0, 0.0);
 }

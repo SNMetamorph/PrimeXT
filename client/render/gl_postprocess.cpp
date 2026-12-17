@@ -22,6 +22,22 @@ void CBasePostEffects::InitializeTextures()
 	InitTargetColor(0);
 	InitDepthOfField();
 	InitAutoExposure();
+
+	// Bloom composition must not overwrite any sampled scene mip.
+	GL_FreeDrawbuffer(bloom_fbo);
+	bloom_fbo = nullptr;
+	FREE_TEXTURE(bloom_texture);
+	bloom_texture = TextureHandle::Null();
+	if (CVAR_TO_BOOL(gl_hdr))
+	{
+		const int width = Q_max(1, glState.width / 2);
+		const int height = Q_max(1, glState.height / 2);
+		bloom_texture = CREATE_TEXTURE("*bloom_composite", width, height, NULL,
+			TF_COLORBUFFER | TF_HAS_ALPHA | TF_CLAMP | TF_HDR_RENDER_TARGET);
+		bloom_fbo = GL_AllocDrawbuffer("*bloom_composite_fbo", width, height, 1);
+		GL_AttachColorTextureToFBO(bloom_fbo, bloom_texture, 0);
+		GL_CheckFBOStatus(bloom_fbo);
+	}
 }
 
 void CBasePostEffects::InitializeShaders()
@@ -71,7 +87,7 @@ void CBasePostEffects :: InitScreencopyFramebuffer()
 	bool hdr_rendering = CVAR_TO_BOOL(gl_hdr);
 
 	if (hdr_rendering)
-		tex_flags = TF_COLORBUFFER | TF_HAS_ALPHA | TF_ARB_16BIT | TF_ARB_FLOAT;
+		tex_flags = TF_COLORBUFFER | TF_HAS_ALPHA | TF_HDR_RENDER_TARGET;
 	else
 		tex_flags = TF_COLORBUFFER;
 
@@ -80,9 +96,11 @@ void CBasePostEffects :: InitScreencopyFramebuffer()
 	tr.screen_color = CREATE_TEXTURE( "*screencolor", glState.width, glState.height, NULL, tex_flags);
 	tr.screen_depth = CREATE_TEXTURE( "*screendepth", glState.width, glState.height, NULL, TF_DEPTHBUFFER ); 
 
+	GL_FreeDrawbuffer(tr.screencopy_fbo);
+	tr.screencopy_fbo = nullptr;
+
 	if (hdr_rendering)
 	{
-		GL_FreeDrawbuffer(tr.screencopy_fbo);
 		tr.screencopy_fbo = GL_AllocDrawbuffer("*screencopy_fbo", glState.width, glState.height, 1);
 		GL_AttachColorTextureToFBO(tr.screencopy_fbo, tr.screen_color, 0);
 		GL_AttachDepthTextureToFBO(tr.screencopy_fbo, tr.screen_depth, 0);
@@ -102,7 +120,7 @@ void CBasePostEffects :: InitTargetColor( int slot )
 	}
 
 	if (hdr_rendering)
-		tex_flags = TF_IMAGE | TF_ARB_16BIT | TF_ARB_FLOAT;
+		tex_flags = TF_IMAGE | TF_HDR_RENDER_TARGET;
 	else
 		tex_flags = TF_IMAGE;
 
@@ -156,8 +174,6 @@ void CBasePostEffects::PrintLuminanceValue()
 	char valueString[32];
 	int	width = avg_luminance_texture.GetWidth();
 	int	height = avg_luminance_texture.GetHeight();
-	const int mipCount = GL_TextureMipCount(width, height);
-
 	pglBindFramebuffer(GL_READ_FRAMEBUFFER, avg_luminance_fbo[0]->id);
 	pglReadPixels(width / 2, height / 2, 1, 1, GL_GREEN, GL_FLOAT, &luminance);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
@@ -206,11 +222,16 @@ void CBasePostEffects::RenderAverageLuminance()
 		}
 
 		pglViewport(0, 0, w, h);
+		GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+		// The attached destination mip must not be accessible to sampling.
+		pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
 		pglBindFramebuffer(GL_FRAMEBUFFER_EXT, fbo->id);
 		RenderFSQ(glState.width, glState.height);
 	}
 
 	// restore GL state
+	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipCount - 1);
 	GL_CleanupAllTextureUnits();
 	pglViewport(0, 0, glState.width, glState.height);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
@@ -279,26 +300,30 @@ void CBasePostEffects::InitAutoExposure()
 	const int texWidth = Q_min(1280, glState.width);
 	const int texHeight = Q_min(720, glState.height);
 	const int mipCount = GL_TextureMipCount(texWidth, texHeight);
+	// Exposure zero is an unset-history sentinel; the first metered frame
+	// initializes it from scene luminance in generate_exposure_fp.glsl.
 	const vec3_t colorBlack = vec3_t(0.0f, 0.0f, 0.0f);
-
-	// make this textures TF_LUMINANCE for using just one color channel
-	FREE_TEXTURE(avg_luminance_texture);
-	avg_luminance_texture = CREATE_TEXTURE("*screen_avg_luminance", texWidth, texHeight, NULL, TF_ARB_16BIT | TF_ARB_FLOAT); 
-	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
-	pglGenerateMipmap(GL_TEXTURE_2D);
-	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	GL_Bind(GL_TEXTURE0, TextureHandle::Null());
 
 	if (avg_luminance_fbo)
 	{
-		for (int i = 0; i < mipCount; ++i) {
+		for (int i = 0; i < avg_luminance_mip_count; ++i) {
 			GL_FreeDrawbuffer(avg_luminance_fbo[i]);
 		}
 		delete[] avg_luminance_fbo;
 		avg_luminance_fbo = nullptr;
 	}
 
+	// R stores log2 luminance for metering; G retains raw luminance for the
+	// pixel readback. Both must survive the full HDR scene range.
+	FREE_TEXTURE(avg_luminance_texture);
+	avg_luminance_texture = CREATE_TEXTURE("*screen_avg_luminance", texWidth, texHeight, NULL, TF_HDR_RENDER_TARGET);
+	GL_Bind(GL_TEXTURE0, avg_luminance_texture);
+	pglGenerateMipmap(GL_TEXTURE_2D);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	GL_Bind(GL_TEXTURE0, TextureHandle::Null());
+
 	avg_luminance_fbo = new gl_drawbuffer_t*[mipCount];
+	avg_luminance_mip_count = mipCount;
 	for (int i = 0; i < mipCount; ++i)
 	{
 		avg_luminance_fbo[i] = GL_AllocDrawbuffer("*screen_avg_luminance_fbo", texWidth, texHeight, 1);
@@ -310,7 +335,7 @@ void CBasePostEffects::InitAutoExposure()
 	{
 		FREE_TEXTURE(exposure_storage_texture[i]);
 		GL_FreeDrawbuffer(exposure_storage_fbo[i]);
-		exposure_storage_texture[i] = CREATE_TEXTURE(va("*exposure_storage%d", i), 1, 1, NULL, TF_ARB_16BIT | TF_ARB_FLOAT);
+		exposure_storage_texture[i] = CREATE_TEXTURE(va("*exposure_storage%d", i), 1, 1, NULL, TF_HDR_RENDER_TARGET);
 
 		GL_Bind(GL_TEXTURE0, exposure_storage_texture[i]);
 		pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGB, GL_FLOAT, &colorBlack.x);
@@ -810,7 +835,12 @@ void RenderBloom()
 	int w = glState.width;
 	int h = glState.height;
 	glsl_program_t *shader = RI->currentshader;
-	const int mipCount = GL_TextureMipCount(w, h);
+	const int mipCount = tr.screen_hdr_fbo_mip_count + 1;
+	if (mipCount < 2)
+	{
+		post.End();
+		return;
+	}
 
 	// render and blur mips
 	for (int i = 0; i < (mipCount - 1); i++)
@@ -842,15 +872,18 @@ void RenderBloom()
 			}
 		}
 
+		pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i);
 		pglBindFramebuffer(GL_FRAMEBUFFER_EXT, tr.screen_hdr_fbo_mip[i]);
 		RenderFSQ(glState.width, glState.height);
 	}
 
-	w = glState.width / 2;
-	h = glState.height / 2;
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipCount - 1);
+	w = Q_max(1, glState.width / 2);
+	h = Q_max(1, glState.height / 2);
 
+	// Composite into a different texture, never into a mip we are sampling.
 	pglViewport(0, 0, w, h);
-	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, tr.screen_hdr_fbo_mip[0]);
+	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, post.bloom_fbo->id);
 	GL_BindShader(&glsl_programs[post.bloomShader]);
 
 	shader = RI->currentshader;
@@ -859,22 +892,21 @@ void RenderBloom()
 		uniform_t *u = &shader->uniforms[j];
 		switch (u->type)
 		{
-			case UT_SCREENSIZEINV:
-				u->SetValue((float)w, (float)h);	//actual screen size, not inverted
+			case UT_MIPLOD:
+				u->SetValue((float)(mipCount - 1));
 				break;
 		}
 	}
 	RenderFSQ(glState.width, glState.height);
 
-	// blend screen image & first mip together
+	// Add the independent composite to the scene base level.
 	pglViewport(0, 0, glState.width, glState.height);
 	pglBindFramebuffer(GL_FRAMEBUFFER_EXT, glState.frameBuffer);
 	GL_BindShader(NULL);
+	GL_Bind(GL_TEXTURE0, post.bloom_texture);
 	GL_Blend(GL_TRUE);
 	pglBlendFunc(GL_ONE, GL_ONE);
-	pglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD, 1.0);
 	RenderFSQ(glState.width, glState.height);
-	pglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD, 0.0);
 	GL_Blend(GL_FALSE);
 	post.End();
 }

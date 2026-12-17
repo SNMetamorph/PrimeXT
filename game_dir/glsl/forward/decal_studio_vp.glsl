@@ -19,11 +19,12 @@ GNU General Public License for more details.
 #include "skinning.h"
 #include "indirect.h"
 #include "tnbasis.h"
+#include "hdr_vertexlight.h"
 
 attribute vec3	attr_Position;
 attribute vec4	attr_TexCoord0;
 
-#if defined (VERTEX_LIGHTING)
+#if defined( VERTEX_LIGHTING ) && !defined( HDR_VERTEX_LIGHTING )
 attribute vec4	attr_LightColor;
 attribute vec4	attr_LightVecs;
 #endif
@@ -48,6 +49,9 @@ varying vec3	var_LightDir;
 varying vec3	var_ViewDir;
 varying vec3	var_Normal;
 varying vec3	var_Position;
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+varying mat3 var_HdrProbeTBN;
+#endif
 
 #if defined( REFLECTION_CUBEMAP )
 varying vec3	var_WorldNormal;
@@ -64,6 +68,9 @@ void main( void )
 
 	// compute TBN
 	mat3 tbn = ComputeTBN( boneMatrix );
+#if defined( HAS_NORMALMAP ) || defined( PARALLAX_SIMPLE ) || defined( PARALLAX_OCCLUSION )
+	var_HdrProbeTBN = tbn;
+#endif
 	vec3 srcV = ( u_ViewOrigin - worldpos.xyz );
 	vec3 srcL = u_LightDir;
 	vec3 srcN = tbn[2];
@@ -73,7 +80,9 @@ void main( void )
 
 // compute studio vertex lighting
 #if !defined( LIGHTING_FULLBRIGHT )
-#if defined (VERTEX_LIGHTING)
+#if defined( HDR_VERTEX_LIGHTING )
+	SetHdrVertexLighting(srcN);
+#elif defined (VERTEX_LIGHTING)
 	vec3 lightmap = vec3( 0.0 );
 	vec3 deluxmap = vec3( 0.0 );
 
